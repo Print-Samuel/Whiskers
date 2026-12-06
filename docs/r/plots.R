@@ -1,7 +1,8 @@
 # Box plot with every data point, mean marker and (optional) compact letters.
 # draw_groups() draws on the current device (use it inside R Markdown); plot_groups() writes an SVG file and returns its path.
-draw_groups <- function(data, y, group, res = NULL, ylab = y, xlab = group, order = NULL, seed = 1) {
+draw_groups <- function(data, y, group, res = NULL, ylab = y, xlab = group, order = NULL, seed = 1, id = NULL) {
   d <- data.frame(y = suppressWarnings(as.numeric(data[[y]])), g = factor(data[[group]]))
+  if (!is.null(id)) d$id <- as.character(data[[id]])
   d <- d[!is.na(d$y) & !is.na(d$g), ]
   lv <- if (!is.null(order)) order else if (!is.null(res)) res$order else levels(d$g)
   d$g <- factor(d$g, levels = lv)
@@ -11,7 +12,8 @@ draw_groups <- function(data, y, group, res = NULL, ylab = y, xlab = group, orde
   boxplot(y ~ g, data = d, outline = FALSE, col = "#f2f2f2", border = "#222222", ylim = ylim, xlab = xlab, ylab = ylab,
           whisklty = 1, staplelty = 0, boxwex = 0.55, las = if (length(lv) > 6) 2 else 1)
   set.seed(seed)
-  j <- as.integer(d$g) + runif(nrow(d), -0.16, 0.16)
+  j <- as.integer(d$g) + (if (is.null(id)) runif(nrow(d), -0.16, 0.16) else 0)
+  if (!is.null(id)) for (s in unique(d$id)) { i <- which(d$id == s); i <- i[order(as.integer(d$g[i]))]; if (length(i) > 1) lines(j[i], d$y[i], col = "#bbbbbb", lwd = 1) }
   points(j, d$y, pch = 21, bg = "#e8112d", col = "white", cex = 1.1, lwd = 0.6)
   points(seq_along(lv), tapply(d$y, d$g, mean)[lv], pch = 23, bg = "white", col = "#222222", cex = 1.2, lwd = 1.2)
   if (!is.null(res)) text(seq_along(lv), tapply(d$y, d$g, max)[lv] + 0.05 * rng, res$letters[lv], font = 2, cex = 1.1)
@@ -77,4 +79,17 @@ plot_groups <- function(data, y, group, res = NULL, file = tempfile(fileext = ".
   svg(file, width = width, height = height); on.exit(dev.off())
   draw_chart(data, y, group, type, res, ylab, xlab, order, seed, error, points)
   file
+}
+
+# Stacked proportions per group for a categorical outcome (compare_categorical result), with Wilson 95% intervals on the first category.
+draw_cat <- function(res, xlab = "Group", ylab = "Proportion") {
+  t <- res$table; lv <- res$groups; oc <- res$outcomes
+  m <- sapply(lv, function(g) sapply(oc, function(o) t$prop[t$group == g & t$outcome == o]))
+  m <- matrix(m, nrow = length(oc), dimnames = list(oc, lv))
+  cols <- rep(c("#e8112d", "#0a0a0a", "#f59e0b", "#2563eb", "#16a34a", "#7c3aed", "#0891b2", "#db2777"), length.out = length(oc))
+  op <- par(mar = c(4.2, 4.4, 1, 6.5), las = 1, bty = "l", family = "sans", xpd = NA); on.exit(par(op))
+  bp <- barplot(m, col = cols, border = "white", ylim = c(0, 1.08), xlab = xlab, ylab = ylab, names.arg = lv)
+  text(bp, 1.04, res$letters[lv], font = 2, cex = 1.1)
+  legend("topright", inset = c(-0.2, 0), legend = oc, fill = cols, border = NA, bty = "n", cex = 0.85)
+  invisible(bp)
 }

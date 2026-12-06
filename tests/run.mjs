@@ -2,7 +2,7 @@ import { WebR } from 'webr';
 import fs from 'fs';
 const webR = new WebR({ interactive: false });
 await webR.init();
-for (const f of ['cld.R', 'stats.R', 'plots.R', 'json.R', 'api.R']) { await webR.FS.writeFile('/tmp/' + f, new TextEncoder().encode(fs.readFileSync('R/' + f, 'utf8'))); await webR.evalRVoid(`source('/tmp/${f}')`); }
+for (const f of ['cld.R', 'stats.R', 'more.R', 'plots.R', 'json.R', 'api.R']) { await webR.FS.writeFile('/tmp/' + f, new TextEncoder().encode(fs.readFileSync('R/' + f, 'utf8'))); await webR.evalRVoid(`source('/tmp/${f}')`); }
 let pass = 0, fail = 0;
 async function t(name, code) {
   try { const r = await webR.evalRString(`tryCatch({ ${code} }, error = function(e) paste('ERR:', conditionMessage(e)))`); if (r === 'OK') { pass++; console.log('PASS', name); } else { fail++; console.log('FAIL', name, '->', r); } }
@@ -154,6 +154,23 @@ writeLines(wh_json(x), '/tmp/j.json'); 'OK'`);
 {
   const r = await webR.evalRString(`tryCatch(wh_run(c('a','a','b'), c(1,2,3), NULL), error = function(e) paste('ERR', conditionMessage(e)))`);
   if (/^ERR .*at least 2/.test(r)) { pass++; console.log('PASS wh_run propagates a readable error'); } else { fail++; console.log('FAIL wh_run err', r); }
+}
+{
+  // control mode: PlantGrowth, trt1/trt2 against ctrl. Reference: scipy.stats.dunnett (two-sided) = 0.32268 (trt1), 0.15338 (trt2)
+  const j = JSON.parse(await webR.evalRString(`wh_run(as.character(PlantGrowth$group), PlantGrowth$weight, NULL, 0.05, 'anova', 'w', 'g', FALSE, NULL, 'ctrl')`));
+  const p = Object.fromEntries([].concat(j.res.pairs).map(x => [x.a, x.p_adj]));
+  const ok = /Dunnett/.test(j.res.posthoc_method) && j.res.control === 'ctrl' && j.res.letters.ctrl === '' && Math.abs(p.trt1 - 0.32268) < 5e-4 && Math.abs(p.trt2 - 0.15338) < 5e-4 && j.res.letters.trt2 === 'ns';
+  if (ok) { pass++; console.log('PASS wh_run control = Dunnett vs scipy.stats.dunnett (PlantGrowth), stars as marks'); } else { fail++; console.log('FAIL control', JSON.stringify(p), JSON.stringify(j.res.letters)); }
+}
+{
+  const j = JSON.parse(await webR.evalRString(`wh_run_paired(rep(c('a','b'), each = 6), c(5,6,5.5,7,6.2,5.9, 6.1,7.5,6.4,8.2,7.0,6.9), rep(paste0('s', 1:6), 2))`));
+  const ok = j.kind === 'paired' && j.res.omnibus.name === 'Paired t-test' && j.res.n_subjects === 6 && j.svg.includes('<svg');
+  if (ok) { pass++; console.log('PASS wh_run_paired returns a paired t-test + SVG'); } else { fail++; console.log('FAIL paired', JSON.stringify(j).slice(0, 300)); }
+}
+{
+  const j = JSON.parse(await webR.evalRString(`wh_run_cat(rep(c('A','B'), each = 20), c(rep(c('y','n'), c(16, 4)), rep(c('y','n'), c(6, 14))))`));
+  const ok = j.kind === 'cat' && /chi-square/.test(j.res.omnibus.name) && j.res.table.length === 4 && j.svg.includes('<svg');
+  if (ok) { pass++; console.log('PASS wh_run_cat returns chi-square + table + SVG'); } else { fail++; console.log('FAIL cat', JSON.stringify(j).slice(0, 300)); }
 }
 console.log(`\n${pass} passed, ${fail} failed`);
 await webR.close(); process.exit(fail ? 1 : 0);

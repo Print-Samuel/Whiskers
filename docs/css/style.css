@@ -239,3 +239,6 @@ body.noscroll{overflow:hidden}
 .ptable th.r-group,.ptable th.r-col{color:#3d3d44}.ptable th.r-value,.ptable th.r-f2{color:#3d3d44}
 .drop span[data-i=browse],.drop .browse{color:#c40a24}
 .link span,.link{color:#c40a24}
+.seg.pl{display:inline-flex;margin:0 0 14px}
+.seg.pl button{white-space:normal}
+.goals{grid-template-columns:repeat(auto-fit,minmax(200px,1fr))}

@@ -1,6 +1,6 @@
 // Live sanity checks on the chosen columns. level: 'error' blocks the analysis, 'warn' and 'info' do not.
 export function validate(info, layout, ds, lang) {
-  const es = lang === 'es', L = (a, b) => es ? b : a, out = [], add = (level, text) => out.push({ level, text });
+  const es = lang === 'es' || lang === 'ca', L = (a, b, c) => lang === 'es' ? b : lang === 'ca' ? (c ?? b) : a, out = [], add = (level, text) => out.push({ level, text });
   const name = j => info.names[j], col = j => info.cols[j], q = s => (es ? '«' + s + '»' : '“' + s + '”');
   const nRows = info.nRows;
   // header row
@@ -8,6 +8,23 @@ export function validate(info, layout, ds, lang) {
   if (info.names.length && (generic >= info.names.length / 2 || numericHead >= info.names.length / 2)) add('warn', L('The header row looks like data (numbers or empty names). Check “Header row”.', 'La fila de cabecera parece contener datos (números o nombres vacíos). Revisa «Fila de cabecera».'));
   if (nRows < 4) add('error', L('The table has fewer than 4 data rows: there is nothing to compare.', 'La tabla tiene menos de 4 filas de datos: no hay nada que comparar.'));
 
+  if (layout.mode === 'cat') {
+    const g = layout.group, o = layout.outcome, c = layout.count;
+    if (g === o) add('error', L('Group column and outcome column are the same. Choose different columns.', 'La columna de grupos y la de resultados son la misma. Elige columnas distintas.', 'La columna de grups i la de resultats són la mateixa. Tria columnes diferents.'));
+    if (c != null && (c === g || c === o)) add('error', L('The count column must differ from the group and outcome columns.', 'La columna de recuentos debe ser distinta de las de grupo y resultado.', 'La columna de recomptes ha de ser diferent de les de grup i resultat.'));
+    if (c != null && col(c) && col(c).kind === 'text') add('error', L(`${q(name(c))} has no numbers, so it cannot hold counts.`, `${q(name(c))} no tiene números, así que no puede contener recuentos.`, `${q(name(c))} no té nombres, així que no pot contindre recomptes.`));
+    if (ds && !ds.error && ds.group && ds.group.length) {
+      const k = ds.groups.length, m = ds.outcomes.length;
+      if (k < 2) add('error', L(`There is only ${k} group, so there is nothing to compare.`, `Solo hay ${k} grupo, así que no hay nada que comparar.`, `Només hi ha ${k} grup, així que no hi ha res a comparar.`));
+      if (m < 2) add('error', L('The outcome column has only one category, so there is nothing to compare.', 'La columna de resultados tiene una sola categoría, así que no hay nada que comparar.', 'La columna de resultats té una sola categoria, així que no hi ha res a comparar.'));
+      if (m > 8) add('warn', L(`${m} outcome categories: the plots will be hard to read. Is this the right column?`, `${m} categorías de resultado: las gráficas serán difíciles de leer. ¿Es la columna correcta?`, `${m} categories de resultat: les gràfiques seran difícils de llegir. És la columna correcta?`));
+      if (k > 12) add('warn', L(`${k} groups: the plots and the pairwise table will be hard to read.`, `${k} grupos: las gráficas y la tabla de pares serán difíciles de leer.`, `${k} grups: les gràfiques i la taula de parells seran difícils de llegir.`));
+      if (ds.weight.some(w => !Number.isInteger(w) || w < 0)) add('error', L('Counts must be whole numbers (0 or more).', 'Los recuentos deben ser números enteros (0 o más).', 'Els recomptes han de ser nombres enters (0 o més).'));
+      else if (ds.n < 8 && k >= 2 && m >= 2) add('warn', L('Very few observations in total: read the p-values with care.', 'Muy pocas observaciones en total: interpreta los valores p con cautela.', 'Molt poques observacions en total: interpreta els valors p amb cautela.'));
+    } else if (ds && !ds.error) add('error', L('No usable rows found in the chosen columns.', 'No hay filas utilizables en las columnas elegidas.', 'No hi ha files utilitzables en les columnes triades.'));
+    else if (ds && ds.error && !out.some(x => x.level === 'error')) add('error', L('Choose the group and outcome columns.', 'Elige las columnas de grupo y de resultado.', 'Tria les columnes de grup i de resultat.'));
+    return out;
+  }
   if (layout.mode === 'none' || !layout.mode) { add('error', L('No numeric column found. Check the header row or the file.', 'No se encuentra ninguna columna numérica. Revisa la fila de cabecera o el archivo.')); return out; }
   if (layout.mode === 'wide') {
     const cols = layout.cols || [];
@@ -50,6 +67,14 @@ export function validate(info, layout, ds, lang) {
       else { const missing = []; A.forEach(a => B.forEach(b => { if (!cells[a + ' | ' + b]) missing.push(a + ' | ' + b); }));
         if (missing.length) add('error', L(`Some combinations have no data: ${missing.slice(0, 4).join('; ')}. A two-factor analysis needs every combination.`, `Algunas combinaciones no tienen datos: ${missing.slice(0, 4).join('; ')}. El análisis de dos factores necesita todas las combinaciones.`));
         else if (Math.min(...Object.values(cells)) < 2) add('error', L('Every combination of the two factors needs at least 2 observations.', 'Cada combinación de los dos factores necesita al menos 2 observaciones.')); }
+    }
+    if (ds.id) {
+      const seen = new Set(), dup = []; ds.group.forEach((gname, i) => { const key = ds.id[i] + '\u0001' + gname; if (seen.has(key)) dup.push(ds.id[i]); seen.add(key); });
+      const byId = {}; ds.id.forEach((x, i) => (byId[x] = byId[x] || new Set()).add(ds.group[i])); const kc = new Set(ds.group).size, complete = Object.values(byId).filter(sx => sx.size === kc).length, nsub = Object.keys(byId).length;
+      if (dup.length) add('error', L(`Subject ${q(dup[0])} appears more than once in the same condition: each subject needs exactly one value per condition.`, `El sujeto ${q(dup[0])} aparece más de una vez en la misma condición: cada sujeto necesita exactamente un valor por condición.`, `El subjecte ${q(dup[0])} apareix més d'una vegada en la mateixa condició: cada subjecte necessita exactament un valor per condició.`));
+      else if (complete < 3) add('error', L(`Only ${complete} subject(s) have a value in every condition; at least 3 are needed for a paired analysis.`, `Solo ${complete} sujeto(s) tienen valor en todas las condiciones; hacen falta al menos 3 para un análisis pareado.`, `Només ${complete} subjecte(s) tenen valor en totes les condicions; calen almenys 3 per a una anàlisi aparellada.`));
+      else if (complete < nsub) add('warn', L(`${nsub - complete} of ${nsub} subjects miss a value in some condition and are left out of the paired analysis.`, `${nsub - complete} de ${nsub} sujetos no tienen valor en alguna condición y se quedan fuera del análisis pareado.`, `${nsub - complete} de ${nsub} subjectes no tenen valor en alguna condició i es queden fora de l'anàlisi aparellada.`));
+      else if (complete < 6) add('warn', L('Fewer than 6 subjects: the checks have little power.', 'Menos de 6 sujetos: las comprobaciones tienen poca potencia.', 'Menys de 6 subjectes: les comprovacions tenen poca potència.'));
     }
     const lost = (ds.droppedTotal || 0) + (ds.blank || 0), total = lost + ds.n;
     if (lost && lost / total > 0.2) add('warn', L(`${lost} of ${total} cells (${Math.round(100 * lost / total)}%) are empty or not numbers and are ignored. Is this the right column?`, `${lost} de ${total} celdas (${Math.round(100 * lost / total)} %) están vacías o no son números y se ignoran. ¿Es la columna correcta?`));

@@ -108,7 +108,7 @@ try:
         tr = pg.evaluate("getComputedStyle(document.querySelector('.checks article i')).transform"); check('number badge does not spin or scale on hover', tr == 'none', tr)
         # --- guided form + editor + next-guide ---
         pg.set_input_files('#file', fx + '/long.xlsx'); pg.wait_for_selector('#config:not([hidden])')
-        check('goal cards shown (3)', pg.locator('label.goal').count() == 3)
+        check('goal cards shown (5)', pg.locator('label.goal').count() == 5)
         sel = pg.eval_on_selector('#f_group', 'e => [e.scrollWidth, e.clientWidth, e.getBoundingClientRect().width, e.parentElement.getBoundingClientRect().width]')
         check('column select uses the full card width (no cut-off)', sel[2] >= sel[3] - 2 and sel[0] <= sel[1] + 1, sel)
         pg.click('#run'); pg.wait_for_selector('#results:not([hidden]) #plot svg', timeout=60000)

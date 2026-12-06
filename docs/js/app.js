@@ -6,6 +6,7 @@ import { explain } from './explain.js';
 import { initFx, popResults } from './fx.js';
 import { drawChart, CHARTS, PALS, DEFAULT_STYLE } from './charts.js';
 import { validate } from './checks.js';
+import { prepare, TRANS, tLabel } from './prep.js';
 
 const $ = id => document.getElementById(id);
 const esc = s => String(s ?? '').replace(/[&<>"]/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]));
@@ -13,7 +14,7 @@ let lang = (localStorage.getItem('wh_lang') || (navigator.language || 'en').slic
 try { lang = localStorage.getItem('wh_lang') || lang; } catch {}
 const t = k => T[lang][k] ?? k;
 const dec = x => lang === 'es' ? String(x).replace('.', ',') : String(x);
-const S = { goal: 'one', style: { ...DEFAULT_STYLE, order: null, names: {}, hidden: [], xlab: null, ylab: null, pngScale: 3 }, chart: 'box', points: true, error: 'sem', checks: [], sheets: [], si: 0, example: false, header: 0, layout: null, info: null, file: null, alpha: 0.05, test: 'auto', ylab: 'Value', last: null };
+const S = { goal: 'one', style: { ...DEFAULT_STYLE, order: null, names: {}, hidden: [], xlab: null, ylab: null, pngScale: 3 }, chart: 'box', points: true, error: 'sem', checks: [], sheets: [], si: 0, example: false, header: 0, layout: null, info: null, file: null, alpha: 0.05, test: 'auto', ylab: 'Value', last: null, ptest: 'auto', control: null, trans: 'none', dropOut: false };
 let rState = 'loading';
 
 function applyLang() {
@@ -50,7 +51,7 @@ function chooseSheet(i) {
 }
 function reanalyze(resetLayout) {
   S.info = analyzeTable(S.sheets[S.si].data, S.header);
-  if (resetLayout || !S.layout) { S.layout = suggestLayout(S.info); S.goal = S.layout.mode === 'wide' ? 'wide' : 'one'; }
+  if (resetLayout || !S.layout) { S.control = null; S.trans = 'none'; S.dropOut = false; S.layout = suggestLayout(S.info); S.goal = S.layout.mode === 'wide' ? 'wide' : 'one'; }
   if (!S.example) S.ylab = (S.layout.mode === 'long' && S.info.names[S.layout.value]) || t('y_default');
   $('config').hidden = false; $('results').hidden = true; S.last = null; resetStyle(); setStep(2);
   renderForm(); renderPreview();
@@ -82,10 +83,12 @@ function samples(c) { const seen = []; for (const r of S.info.body) { const v = 
 function colInfo(j) { const c = S.info.cols[j]; return c ? `<span class="kind ${c.id ? 'id' : c.kind}">${esc(kindLabel(c))}</span><span class="samp">${t('eg')} ${esc(samples(c).join(' · '))}</span>` : ''; }
 function colSelect(id, sel, n) { return `<select id="${id}" aria-labelledby="sq${n}">${S.info.cols.map(c => `<option value="${c.index}" ${sel === c.index ? 'selected' : ''}>${esc(c.name)}</option>`).join('')}</select>`; }
 function stepCard(n, q, hint, body) { return `<div class="stepcard"><span class="num">${n}</span><div class="sbody"><h4 id="sq${n}">${esc(q)}</h4><p class="hint">${esc(hint)}</p>${body}</div></div>`; }
-function defaultYlab() { return (S.layout.mode === 'long' && S.info.names[S.layout.value]) || t('y_default'); }
+function defaultYlab() { return (S.layout.mode === 'long' && S.goal !== 'cat' && S.info.names[S.layout.value]) || t('y_default'); }
 function setGoal(g) {
   const info = S.info, num = info.cols.filter(c => isNumCol(c) && !c.id), txt = info.cols.filter(c => c.kind === 'text'); S.goal = g;
   if (g === 'wide') S.layout = { mode: 'wide', cols: num.map(c => c.index) };
+  else if (g === 'paired') { const idc = subjectCol(); S.layout = { mode: 'wide', paired: true, cols: num.map(c => c.index), idCol: idc ? idc.index : null }; }
+  else if (g === 'cat') { const group = (txt[0] || info.cols[0]).index, oc = txt.find(c => c.index !== group) || info.cols.find(c => c.index !== group) || info.cols[0]; S.layout = { mode: 'cat', group, outcome: oc.index, count: null }; }
   else {
     const prev = S.layout, group = prev.mode === 'long' ? prev.group : (txt[0] || info.cols[0]).index, value = prev.mode === 'long' ? prev.value : (num[0] || info.cols[1] || info.cols[0]).index;
     let f2 = null; if (g === 'two') { const pick = info.cols.find(c => c.index !== group && c.index !== value && c.kind === 'text') || info.cols.find(c => c.index !== group && c.index !== value); f2 = pick ? pick.index : null; }
@@ -96,12 +99,23 @@ function setGoal(g) {
 }
 function renderForm() {
   const L = S.layout, info = S.info, goal = S.goal, txt = info.cols.filter(c => c.kind === 'text');
-  let h = `<div class="goalbox"><h3 class="gh">${t('goal_h')}</h3><div class="goals" role="radiogroup">` + ['one', 'two', 'wide'].map(g => `<label class="goal ${goal === g ? 'on' : ''}"><input type="radio" name="goal" value="${g}" ${goal === g ? 'checked' : ''}><b>${t('goal_' + g)}</b><span>${t('goal_' + g + '_d')}</span></label>`).join('') + '</div>';
+  let h = `<div class="goalbox"><h3 class="gh">${t('goal_h')}</h3><div class="goals" role="radiogroup">` + ['one', 'two', 'wide', 'paired', 'cat'].map(g => `<label class="goal ${goal === g ? 'on' : ''}"><input type="radio" name="goal" value="${g}" ${goal === g ? 'checked' : ''}><b>${t('goal_' + g)}</b><span>${t('goal_' + g + '_d')}</span></label>`).join('') + '</div>';
   if (goal === 'one' && txt.length >= 2) h += `<div class="suggest"><span>💡 ${esc(t('suggest_two').replace('{a}', txt[0].name).replace('{b}', txt[1].name))}</span><button type="button" class="pill small" id="sg_two">${t('suggest_two_yes')}</button></div>`;
   h += '</div><div class="stepcards">';
-  if (goal !== 'wide') {
-    h += stepCard(1, t('q_group'), t('hint_group'), `<div class="selwrap">${colSelect('f_group', L.group, 1)}</div><div class="colinfo" id="ci_group">${colInfo(L.group)}</div>`);
+  const wideLike = goal === 'wide' || (goal === 'paired' && L.mode === 'wide'), chips = () => '<div class="chips">' + info.cols.filter(isNumCol).map(c => `<label class="chip ${(L.cols || []).includes(c.index) ? 'on' : ''}"><input type="checkbox" class="f_col" value="${c.index}" ${(L.cols || []).includes(c.index) ? 'checked' : ''}><span>${esc(c.name)}</span>${c.id ? `<em>${esc(t('kind_id'))}</em>` : ''}</label>`).join('') + '</div>';
+  const optSel = (id, sel, noneKey, n) => `<select id="${id}" aria-labelledby="sq${n}"><option value="">${esc(t(noneKey))}</option>${info.cols.map(c => `<option value="${c.index}" ${sel === c.index ? 'selected' : ''}>${esc(c.name)}</option>`).join('')}</select>`;
+  if (goal === 'paired') h += `<div class="seg pl" id="f_pl" role="group">${[['wide', 'pl_wide'], ['long', 'pl_long']].map(([m, k]) => `<button type="button" data-m="${m}" class="${L.mode === m ? 'on' : ''}">${t(k)}</button>`).join('')}</div>`;
+  if (goal === 'cat') {
+    h += stepCard(1, t('q_group'), t('hint_group_cat'), `<div class="selwrap">${colSelect('f_group', L.group, 1)}</div><div class="colinfo" id="ci_group">${colInfo(L.group)}</div>`);
+    h += stepCard(2, t('q_outcome'), t('hint_outcome'), `<div class="selwrap">${colSelect('f_outc', L.outcome, 2)}</div><div class="colinfo" id="ci_outc">${colInfo(L.outcome)}</div>`);
+    h += stepCard(3, t('q_count'), t('hint_count'), `<div class="selwrap">${optSel('f_count', L.count, 'count_none', 3)}</div>`);
+  } else if (wideLike) {
+    h += stepCard(1, goal === 'paired' ? t('q_cond') : t('q_cols'), goal === 'paired' ? t('hint_cond') : t('hint_cols'), chips());
+    if (goal === 'paired') h += stepCard(2, t('q_subj'), t('hint_subj'), `<div class="selwrap">${optSel('f_idc', L.idCol, 'subj_row', 2)}</div>`);
+  } else if (goal !== 'wide') {
+    h += stepCard(1, goal === 'paired' ? t('q_cond') : t('q_group'), goal === 'paired' ? t('hint_cond_long') : t('hint_group'), `<div class="selwrap">${colSelect('f_group', L.group, 1)}</div><div class="colinfo" id="ci_group">${colInfo(L.group)}</div>`);
     h += stepCard(2, t('q_value'), t('hint_value'), `<div class="selwrap">${colSelect('f_value', L.value, 2)}</div><div class="colinfo" id="ci_value">${colInfo(L.value)}</div>`);
+    if (goal === 'paired') h += stepCard(3, t('q_subj'), t('hint_subj_long'), `<div class="selwrap">${colSelect('f_id', L.id, 3)}</div><div class="colinfo" id="ci_id">${colInfo(L.id)}</div>`);
     if (goal === 'two') h += stepCard(3, t('q_f2'), t('hint_f2'), `<div class="selwrap">${colSelect('f_f2', L.factor2, 3)}</div><div class="colinfo" id="ci_f2">${colInfo(L.factor2)}</div>`);
   } else {
     h += stepCard(1, t('q_cols'), t('hint_cols'), '<div class="chips">' + info.cols.filter(isNumCol).map(c => `<label class="chip ${(L.cols || []).includes(c.index) ? 'on' : ''}"><input type="checkbox" class="f_col" value="${c.index}" ${(L.cols || []).includes(c.index) ? 'checked' : ''}><span>${esc(c.name)}</span>${c.id ? `<em>${esc(t('kind_id'))}</em>` : ''}</label>`).join('') + '</div>');
@@ -112,8 +126,13 @@ function renderForm() {
   if (S.sheets.length > 1) h += `<label>${t('sheet')}<select id="f_sheet">${S.sheets.map((x, i) => `<option value="${i}" ${i === S.si ? 'selected' : ''}>${esc(x.name)}</option>`).join('')}</select></label>`;
   h += `<label>${t('header_row')}<select id="f_header">${Array.from({ length: nOpts }, (_, i) => `<option value="${i}" ${i === S.header ? 'selected' : ''}>${i + 1}</option>`).join('')}</select></label>`;
   h += `<label>${t('alpha')}<span class="seg" id="f_alpha">${[0.05, 0.01, 0.1].map(a => `<button type="button" data-a="${a}" class="${a === S.alpha ? 'on' : ''}">${dec(a)}</button>`).join('')}</span><small>${t('alpha_hint')}</small></label>`;
-  h += `<label>${t('test')}<select id="f_test">${[['auto', 't_auto'], ['anova', 't_anova'], ['welch', 't_welch'], ['kruskal', 't_kruskal']].map(([v, k]) => `<option value="${v}" ${v === S.test ? 'selected' : ''}>${t(k)}</option>`).join('')}</select><small id="testdesc">${t('td_' + S.test)}</small></label>`;
-  h += `<label>${t('ylab')}<input type="text" id="f_ylab" value="${esc(S.ylab)}"></label></div></details>`;
+  if (goal === 'paired') h += `<label>${t('test')}<select id="f_test">${[['auto', 't_auto'], ['parametric', 't_pparam'], ['rank', 't_prank']].map(([v, k]) => `<option value="${v}" ${v === S.ptest ? 'selected' : ''}>${t(k)}</option>`).join('')}</select><small id="testdesc">${t('td_p_' + S.ptest)}</small></label>`;
+  else if (goal !== 'cat') h += `<label>${t('test')}<select id="f_test">${[['auto', 't_auto'], ['anova', 't_anova'], ['welch', 't_welch'], ['kruskal', 't_kruskal']].map(([v, k]) => `<option value="${v}" ${v === S.test ? 'selected' : ''}>${t(k)}</option>`).join('')}</select><small id="testdesc">${t('td_' + S.test)}</small></label>`;
+  if (goal === 'one' || goal === 'wide') h += `<label>${t('post_h')}<select id="f_post"><option value="all" ${S.control == null ? 'selected' : ''}>${t('post_all')}</option><option value="ctrl" ${S.control != null ? 'selected' : ''}>${t('post_ctrl')}</option></select><small>${t('post_hint')}</small></label><label id="ctrlwrap" ${S.control == null ? 'hidden' : ''}>${t('ctrl_h')}<select id="f_ctrl"></select></label>`;
+  if (goal !== 'cat') h += `<label>${t('trans_h')}<select id="f_trans">${TRANS.map(k => `<option value="${k}" ${S.trans === k ? 'selected' : ''}>${t('tr_' + k)}</option>`).join('')}</select><small>${t('trans_hint')}</small></label>`;
+  if (goal !== 'cat' && goal !== 'paired') h += `<label class="chk"><span><input type="checkbox" id="f_out" ${S.dropOut ? 'checked' : ''}> ${t('out_h')}</span><small>${t('out_hint')}</small></label>`;
+  if (goal !== 'cat') h += `<label>${t('ylab')}<input type="text" id="f_ylab" value="${esc(S.ylab)}"></label>`;
+  h += '</div></details>';
   $('form').innerHTML = h; $('run').textContent = t('run');
   const on = (id, fn) => { const e = $(id); if (e) e.onchange = fn; };
   document.querySelectorAll('input[name=goal]').forEach(r => r.onchange = () => setGoal(r.value));
@@ -126,12 +145,34 @@ function renderForm() {
   upd('f2', 'f_f2', v => { L.factor2 = +v; });
   document.querySelectorAll('.f_col').forEach(c => c.onchange = () => { L.cols = [...document.querySelectorAll('.f_col:checked')].map(x => +x.value); c.closest('.chip').classList.toggle('on', c.checked); renderPreview(); });
   document.querySelectorAll('#f_alpha button').forEach(b => b.onclick = () => { S.alpha = +b.dataset.a; document.querySelectorAll('#f_alpha button').forEach(x => x.classList.toggle('on', x === b)); });
-  on('f_test', e => { S.test = e.target.value; $('testdesc').textContent = t('td_' + S.test); });
-  $('f_ylab').oninput = e => S.ylab = e.target.value;
+  on('f_test', e => { if (S.goal === 'paired') { S.ptest = e.target.value; $('testdesc').textContent = t('td_p_' + S.ptest); } else { S.test = e.target.value; $('testdesc').textContent = t('td_' + S.test); } });
+  upd('outc', 'f_outc', v => { L.outcome = +v; });
+  on('f_count', e => { L.count = e.target.value === '' ? null : +e.target.value; renderPreview(); });
+  on('f_idc', e => { L.idCol = e.target.value === '' ? null : +e.target.value; renderPreview(); });
+  upd('id', 'f_id', v => { L.id = +v; });
+  document.querySelectorAll('#f_pl button').forEach(b => b.onclick = () => setPairedMode(b.dataset.m));
+  fillCtrl();
+  on('f_post', e => { if (e.target.value === 'ctrl') { const g = (dataset().groups || []); S.control = S.control != null && g.includes(S.control) ? S.control : (g[0] ?? null); } else S.control = null; $('ctrlwrap').hidden = S.control == null; fillCtrl(); });
+  on('f_ctrl', e => { S.control = e.target.value; });
+  on('f_trans', e => { S.trans = e.target.value; renderPreview(); });
+  on('f_out', e => { S.dropOut = e.target.checked; renderPreview(); });
+  if ($('f_ylab')) $('f_ylab').oninput = e => S.ylab = e.target.value;
   $('form').querySelector('.adv').ontoggle = e => { S.advOpen = e.target.open; };
 }
+function subjectCol() { const n = S.info.nRows; return S.info.cols.find(c => c.id) || S.info.cols.find(c => c.kind === 'text' && !c.date && c.uniq >= 0.9 * n); }
+function setPairedMode(m) {
+  const info = S.info, num = info.cols.filter(c => isNumCol(c) && !c.id), txt = info.cols.filter(c => c.kind === 'text' || c.id);
+  if (m === 'wide') { const idc = subjectCol(); S.layout = { mode: 'wide', paired: true, cols: num.map(c => c.index), idCol: idc ? idc.index : null }; }
+  else { const cond = (info.cols.find(c => c.kind === 'text' && c.uniq <= 8) || txt[0] || info.cols[0]).index, val = (num[0] || info.cols[1]).index, sid = (info.cols.find(c => c.index !== cond && c.index !== val && (c.id || c.kind === 'text')) || info.cols.find(c => c.index !== cond && c.index !== val) || info.cols[0]).index; S.layout = { mode: 'long', paired: true, group: cond, value: val, id: sid, factor2: null }; }
+  if (!S.example) S.ylab = defaultYlab(); renderForm(); renderPreview();
+}
+function fillCtrl() {
+  const el = $('f_ctrl'); if (!el) return; const g = dataset().groups || [];
+  if (S.control != null && !g.includes(S.control)) S.control = g[0] ?? null;
+  el.innerHTML = g.map(x => `<option value="${esc(x)}" ${x === S.control ? 'selected' : ''}>${esc(x)}</option>`).join('');
+}
 function dataset() { try { return buildDataset(S.info, S.layout); } catch (e) { return { error: e.message }; } }
-function roleOf(j) { const L = S.layout; if (L.mode === 'wide') return (L.cols || []).includes(j) ? 'col' : ''; return j === L.group ? 'group' : j === L.value ? 'value' : j === L.factor2 ? 'f2' : ''; }
+function roleOf(j) { const L = S.layout; if (L.mode === 'cat') return j === L.group ? 'group' : j === L.outcome ? 'outcome' : j === L.count ? 'count' : ''; if (L.mode === 'wide') return (L.cols || []).includes(j) ? 'col' : j === L.idCol ? 'id' : ''; return j === L.group ? 'group' : j === L.value ? 'value' : j === L.factor2 ? 'f2' : j === L.id ? 'id' : ''; }
 function renderPreview() {
   S.stale = true; renderNext();
   const nc = Math.min(12, S.info.names.length), roleTag = r => r ? `<em>${t('role_' + (r === 'col' ? 'group' : r))}</em>` : '';
@@ -141,10 +182,17 @@ function renderPreview() {
     d.hidden = false;
     d.innerHTML = `<b>${t('dropped_h')} (${ds.droppedTotal})</b><br>${t('dropped_t')}<ul>${ds.dropped.slice(0, 8).map(x => `<li>${t('row')} ${x.row}, ${esc(x.col)}: “${esc(x.text)}”</li>`).join('')}</ul>`;
   } else d.hidden = true;
-  renderChecks(ds);
+  fillCtrl(); renderChecks(ds);
 }
 function renderChecks(ds) {
   const list = validate(S.info, S.layout, ds, lang); S.checks = list;
+  if (ds && !ds.error && ds.n && !list.some(c => c.level === 'error')) {
+    const pr = prepare(ds, { trans: S.goal === 'cat' ? 'none' : S.trans, dropOut: S.dropOut && ['one', 'two', 'wide'].includes(S.goal) });
+    if (pr.bad.length) list.push({ level: pr.ds.n < 4 ? 'error' : 'warn', text: t('prep_bad').replace('{n}', pr.bad.length).replace('{f}', t('tr_' + S.trans)).replace('{rows}', pr.bad.slice(0, 6).map(b => b.row).join(', ')) });
+    if (pr.outliers.length) list.push({ level: 'info', text: (pr.excluded ? t('prep_out_ex') : t('prep_out')).replace('{n}', pr.outliers.length).replace('{list}', pr.outliers.slice(0, 6).map(o => `${t('row')} ${o.row} (${o.group}: ${dec(+o.value.toPrecision(4))})`).join('; ') + (pr.outliers.length > 6 ? '…' : '')) });
+    if (pr.excluded && pr.ds.n && Math.min(...Object.values(pr.ds.group.reduce((a, g) => (a[g] = (a[g] || 0) + 1, a), {}))) < 2) list.push({ level: 'error', text: t('prep_out_few') });
+    S.prep = pr;
+  } else S.prep = null;
   const el = $('checks'), bad = list.some(c => c.level === 'error');
   el.hidden = !list.length;
   el.innerHTML = list.map(c => `<div class="alert ${c.level === 'error' ? 'error' : c.level}" role="alert"><b>${c.level === 'error' ? '⛔' : c.level === 'warn' ? '⚠' : 'ℹ'}</b><span>${esc(c.text)}</span></div>`).join('');
@@ -162,10 +210,12 @@ async function runAnalysis(after) {
   if (S.layout.mode === 'long' && S.layout.factor2 != null && S.layout.factor2 === S.layout.group) return showErr(t('err_same'));
   const btn = $('run'); btn.disabled = true; btn.textContent = t('running');
   try {
-    const opts = { alpha: S.alpha, test: S.test, ylab: S.ylab, xlab: ds.factor2 ? t('x_two') : (S.layout.mode === 'long' ? S.info.names[S.layout.group] : t('g')) };
-    const j = await engine.run(ds, opts);
+    const pr = S.prep || prepare(ds, { trans: S.trans, dropOut: S.dropOut && ['one', 'two', 'wide'].includes(S.goal) }), ds0 = ds, cat = S.goal === 'cat';
+    const ctrlOk = ['one', 'wide'].includes(S.goal) && S.control != null && pr.ds.groups.includes(S.control) && pr.ds.groups.length > 2;
+    const opts = { alpha: S.alpha, test: S.goal === 'paired' ? S.ptest : S.test, control: ctrlOk ? S.control : null, trans: cat ? 'none' : S.trans, dropOut: S.dropOut && !cat && S.goal !== 'paired', hasCount: cat && S.layout.count != null, ylab: cat ? t('y_prop') : tLabel(S.trans, S.ylab), xlab: ds.factor2 ? t('x_two') : (S.layout.mode === 'long' || cat ? S.info.names[S.layout.group] : t('g')) };
+    const j = await engine.run(pr.ds, opts);
     S.style.order = null; S.style.names = {}; S.style.hidden = [];
-    S.last = { j, ds, opts }; S.stale = false; renderResults(); if (after) after(); else $('results').scrollIntoView({ behavior: 'smooth' });
+    S.runs = (S.runs || 0) + 1; S.last = { j, ds: pr.ds, ds0, prep: pr, opts, layout: JSON.parse(JSON.stringify(S.layout)), info: S.info }; S.stale = false; renderResults(); if (after) after(); else $('results').scrollIntoView({ behavior: 'smooth' });
   } catch (e) { showErr(t('err_run') + trR(errText(e), lang)); }
   btn.disabled = S.checks.some(c => c.level === 'error'); btn.textContent = t('run');
 }
@@ -174,20 +224,27 @@ const X = x => rc.fx(x);
 function pTxt(p) { return p == null ? '—' : p < 0.001 ? '< ' + dec('0.001') : dec(p.toFixed(3)); }
 function tbl(cols, rows) { return `<div class="tablewrap"><table><thead><tr>${cols.map(c => `<th class="${c.n ? 'n' : ''}">${esc(c.h)}</th>`).join('')}</tr></thead><tbody>${rows.map(r => `<tr>${cols.map(c => `<td class="${c.n ? 'n' : ''}">${esc(c.f(r))}</td>`).join('')}</tr>`).join('')}</tbody></table></div>`; }
 const arrOf = x => x == null ? [] : [].concat(x);
-function availableCharts() { const { j } = S.last, two = j.kind === 'two', r = two ? j.cells : j.res; return CHARTS.filter(c => c === 'interaction' ? two : c === 'heatmap' ? arrOf(r.pairs).length > 0 && arrOf(r.describe).length > 2 : true); }
+function availableCharts() { const { j } = S.last, two = j.kind === 'two', r = two ? j.cells : j.res; if (j.kind === 'cat') return ['stack', 'props', 'r']; return CHARTS.filter(c => c === 'stack' || c === 'props' ? false : c === 'interaction' ? two : c === 'heatmap' ? arrOf(r.pairs).length > 0 && arrOf(r.describe).length > 2 : true); }
 function chartModel() {
   const { j, ds, opts } = S.last, two = j.kind === 'two', r = two ? j.cells : j.res;
+  if (j.kind === 'cat') {
+    const stl = S.style, names = arrOf(r.order), ord = stl.order && stl.order.length ? stl.order.filter(k => names.includes(k)).concat(names.filter(k => !stl.order.includes(k))) : names;
+    const lut = {}; arrOf(r.table).forEach(c => { (lut[c.group] = lut[c.group] || {})[c.outcome] = c; });
+    let groups = ord.map(nm => ({ key: nm, name: (stl.names[nm] || '').trim() || nm, vals: [], rows: [], letter: (r.letters || {})[nm], n: (Object.values(lut[nm] || {})[0] || {}).total }));
+    const shown = groups.filter(g => !stl.hidden.includes(g.key)); if (shown.length) groups = shown;
+    return { groups, ylab: stl.ylab ?? t('y_prop'), xlab: stl.xlab ?? opts.xlab, pairs: arrOf(r.pairs), cat: { outcomes: arrOf(r.outcomes), cell: (g, o) => (lut[g] || {})[o] || { count: 0, total: 0, prop: 0, lo: 0, hi: 0 } } };
+  }
   const desc = Object.fromEntries(arrOf(r.describe).map(d => [d.group, d])), names = arrOf(r.order).length ? arrOf(r.order) : arrOf(r.describe).map(d => d.group);
   const key = i => two ? ds.group[i] + ' | ' + ds.factor2[i] : ds.group[i];
   const stl = S.style, ord = stl.order && stl.order.length ? stl.order.filter(k => names.includes(k)).concat(names.filter(k => !stl.order.includes(k))) : names;
-  let groups = ord.map(nm => { const vals = [], rows = []; ds.value.forEach((v, i) => { if (key(i) === nm) { vals.push(v); rows.push(ds.row[i]); } }); const d = desc[nm] || {}; return { key: nm, name: (stl.names[nm] || '').trim() || nm, vals, rows, letter: (r.letters || {})[nm], mean: d.mean, sd: d.sd, sem: d.sem, ciLo: d.ci95_low, ciHi: d.ci95_high, n: d.n }; });
+  let groups = ord.map(nm => { const vals = [], rows = [], ids = []; ds.value.forEach((v, i) => { if (key(i) === nm) { vals.push(v); rows.push(ds.row[i]); if (ds.id) ids.push(ds.id[i]); } }); const d = desc[nm] || {}; return { key: nm, name: (stl.names[nm] || '').trim() || nm, vals, rows, ids, letter: (r.letters || {})[nm], mean: d.mean, sd: d.sd, sem: d.sem, ciLo: d.ci95_low, ciHi: d.ci95_high, n: d.n }; });
   const shown = groups.filter(g => !stl.hidden.includes(g.key)); if (shown.length) groups = shown;
-  const M = { groups, ylab: stl.ylab ?? opts.ylab, xlab: stl.xlab ?? opts.xlab, pairs: arrOf(r.pairs) };
+  const M = { groups, ylab: stl.ylab ?? opts.ylab, xlab: stl.xlab ?? opts.xlab, pairs: arrOf(r.pairs), paired: j.kind === 'paired' };
   if (two) { M.levelsA = [...new Set(ds.group)]; M.levelsB = [...new Set(ds.factor2)]; M.nameA = termName('g'); M.nameB = termName('f'); }
   return M;
 }
 function renderChartArea() {
-  const { j, opts } = S.last, av = availableCharts(); if (!av.includes(S.chart)) S.chart = 'box';
+  const { j, opts } = S.last, av = availableCharts(); if (!av.includes(S.chart)) S.chart = av[0];
   $('charttabs').innerHTML = av.map(c => `<button type="button" role="tab" class="tab ${c === S.chart ? 'on' : ''}" aria-selected="${c === S.chart}" data-chart="${c}">${t('ch_' + c)}</button>`).join('');
   const withPts = ['box', 'violin', 'bar', 'interval'].includes(S.chart), withErr = ['bar', 'interval'].includes(S.chart);
   $('chartopts').innerHTML = (withPts ? `<label><input type="checkbox" id="o_pts" ${S.points ? 'checked' : ''}> ${t('opt_points')}</label>` : '') + (withErr ? `<label>${t('opt_error')} <select id="o_err">${['sem', 'sd', 'ci'].map(e => `<option value="${e}" ${S.error === e ? 'selected' : ''}>${t('err_' + e)}</option>`).join('')}</select></label>` : '');
@@ -206,31 +263,38 @@ function termName(term) {
   return term === 'Residuals' ? t('residuals') : term === 'g' ? g : term === 'f' ? f : term === 'g:f' ? g + ' × ' + f : term;
 }
 function renderResults() {
-  const { j, ds, opts } = S.last; const two = j.kind === 'two', r = two ? j.cells : j.res, asm = r.assumptions;
+  const { j, ds, opts } = S.last; const two = j.kind === 'two', cat = j.kind === 'cat', paired = j.kind === 'paired', r = two ? j.cells : j.res, asm = r.assumptions || {};
   $('results').hidden = false;
+  const effTxt = e => e ? ({ dz: "Cohen's dz", pes: 'partial η²', kendall: "Kendall's W", V: "Cramér's V" }[e.kind] || '') + ' = ' + X(e.value) : '';
   const chk = (ok, k, v, sub) => `<div class="c"><small>${k}</small><b>${v}</b><span class="badge ${ok ? '' : 'bad'}">${ok ? t('pass') : t('fail')}</span> <span class="note">${sub}</span></div>`;
-  $('fourchecks').innerHTML =
-    chk(asm.normal, t('c1_h'), 'p = ' + pTxt(asm.shapiro_p), 'Shapiro–Wilk') +
-    chk(asm.equal_var, t('c2_h'), 'p = ' + pTxt(asm.levene_p), 'Brown–Forsythe') +
-    `<div class="c"><small>${t('chosen')}</small><b style="font-size:20px">${esc(trR(r.omnibus.name, lang))}</b><span class="note">${t('p')} = ${pTxt(r.omnibus.p)}</span></div>` +
-    `<div class="c"><small>${t('posthoc')}</small><b style="font-size:20px">${esc(trR(r.posthoc_method, lang) || '—')}</b><span class="note">α = ${dec(opts.alpha)}</span></div>`;
+  const omniCell = `<div class="c"><small>${t('chosen')}</small><b style="font-size:20px">${esc(trR(r.omnibus.name, lang))}</b><span class="note">${t('p')} = ${pTxt(r.omnibus.p)}</span></div>`, postCell = `<div class="c"><small>${t('posthoc')}</small><b style="font-size:20px">${esc(trR(r.posthoc_method, lang) || '—')}</b><span class="note">α = ${dec(opts.alpha)}</span></div>`;
+  const effCell = `<div class="c"><small>${t('c_eff')}</small><b style="font-size:20px">${esc(effTxt(r.effect))}</b><span class="note">${t('eff_' + (r.effect || {}).kind)}</span></div>`;
+  $('fourchecks').innerHTML = cat ? omniCell + effCell + postCell + `<div class="c"><small>N</small><b>${ds.n}</b><span class="note">${ds.groups.length} ${t('n_groups')} × ${ds.outcomes.length} ${t('n_outcomes')}</span></div>`
+    : paired ? chk(asm.normal, t('c1_h'), 'p = ' + pTxt(asm.shapiro_p), t('shap_paired')) + effCell + omniCell + postCell
+    : chk(asm.normal, t('c1_h'), 'p = ' + pTxt(asm.shapiro_p), 'Shapiro–Wilk') + chk(asm.equal_var, t('c2_h'), 'p = ' + pTxt(asm.levene_p), 'Brown–Forsythe') + omniCell + postCell;
   renderChartArea();
   const mainP = two ? (j.anova.find(x => x.term !== 'Residuals' && x.p != null) || {}).p : r.omnibus.p;
   const sig = mainP != null && mainP < opts.alpha;
-  $('side').innerHTML = `<div class="k">${two ? t('t_anova2') : esc(trR(r.omnibus.name, lang))}</div><div class="big">${mainP == null ? '—' : (mainP < 0.001 ? '<' + dec('0.001') : dec(mainP.toFixed(3)))}</div><div class="tl ${sig ? '' : 'warn'}">p ${sig ? '< α' : '≥ α'} (${dec(opts.alpha)})</div><div class="k">n</div><div class="big">${ds.n}</div><div class="tl">${ds.groups.length} ${t('n_groups')}</div><div class="k">${t('posthoc')}</div><div class="tl">${esc(trR(r.posthoc_method, lang) || '—')}</div>`;
-  $('lettersnote').textContent = t('letters_note');
+  $('side').innerHTML = `<div class="k">${two ? t('t_anova2') : esc(trR(r.omnibus.name, lang))}</div><div class="big">${mainP == null ? '—' : (mainP < 0.001 ? '<' + dec('0.001') : dec(mainP.toFixed(3)))}</div><div class="tl ${sig ? '' : 'warn'}">p ${sig ? '< α' : '≥ α'} (${dec(opts.alpha)})</div><div class="k">${paired ? t('n_subj') : 'n'}</div><div class="big">${paired ? r.n_subjects : ds.n}</div><div class="tl">${ds.groups.length} ${paired ? t('n_conds') : t('n_groups')}</div><div class="k">${t('posthoc')}</div><div class="tl">${esc(trR(r.posthoc_method, lang) || '—')}</div>`;
+  $('lettersnote').textContent = r.control ? t('stars_note') : t('letters_note');
   $('downloads').innerHTML = ['svg', 'png', 'r', 'rmd', 'csv'].map(k => `<button class="pill" data-dl="${k}" type="button">⬇ ${t('dl_' + k)}</button>`).join('');
   document.querySelectorAll('[data-dl]').forEach(b => b.onclick = () => askDownload(b.dataset.dl));
   let h = '';
   if (two) h += `<h3>${t('t_anova2')}</h3>` + tbl([{ h: t('term'), f: x => termName(x.term) }, { h: t('df'), n: 1, f: x => String(x.df) }, { h: t('ss'), n: 1, f: x => X(x.ss) }, { h: t('ms'), n: 1, f: x => X(x.ms) }, { h: t('F'), n: 1, f: x => X(x.F) }, { h: t('p'), n: 1, f: x => pTxt(x.p) }], j.anova);
   const letters = r.letters || {};
-  h += `<h3>${t('t_desc')}</h3>` + tbl([{ h: t('g'), f: x => x.group + ' ' + (letters[x.group] ? '(' + letters[x.group] + ')' : '') }, { h: t('n'), n: 1, f: x => x.n }, { h: t('mean'), n: 1, f: x => X(x.mean) }, { h: t('sd'), n: 1, f: x => X(x.sd) }, { h: t('sem'), n: 1, f: x => X(x.sem) }, { h: t('ci'), n: 1, f: x => `${X(x.ci95_low)}–${X(x.ci95_high)}` }, { h: t('median'), n: 1, f: x => X(x.median) }], arr(r.describe));
-  const pairs = arr(r.pairs); if (pairs.length) h += `<h3>${t('t_pairs')}</h3>` + tbl([{ h: t('a'), f: x => x.a }, { h: t('b'), f: x => x.b }, { h: t('diff'), n: 1, f: x => X(x.diff) }, { h: t('padj'), n: 1, f: x => pTxt(x.p_adj) }], pairs);
+  if (cat) {
+    const cells = arr(r.table), lut = {}; cells.forEach(c => { (lut[c.group] = lut[c.group] || {})[c.outcome] = c; });
+    const pc = x => dec((100 * x).toFixed(1)) + '%', outs = arr(r.outcomes);
+    h += `<h3>${t('t_cont')}</h3>` + tbl([{ h: t('g'), f: x => x + (letters[x] ? ' (' + letters[x] + ')' : '') }, ...outs.map(o => ({ h: o, n: 1, f: x => `${lut[x][o].count} (${pc(lut[x][o].prop)})` })), { h: t('total'), n: 1, f: x => lut[x][outs[0]].total }], arr(r.groups));
+    h += `<h3>${t('t_props')}</h3>` + tbl([{ h: t('g'), f: x => x.group }, { h: t('outcome'), f: x => x.outcome }, { h: t('count'), n: 1, f: x => x.count }, { h: t('prop'), n: 1, f: x => pc(x.prop) }, { h: t('ci_w'), n: 1, f: x => `${pc(x.lo)} – ${pc(x.hi)}` }], cells);
+  } else h += `<h3>${t('t_desc')}</h3>` + tbl([{ h: t('g'), f: x => x.group + ' ' + (letters[x.group] ? '(' + letters[x.group] + ')' : '') }, { h: t('n'), n: 1, f: x => x.n }, { h: t('mean'), n: 1, f: x => X(x.mean) }, { h: t('sd'), n: 1, f: x => X(x.sd) }, { h: t('sem'), n: 1, f: x => X(x.sem) }, { h: t('ci'), n: 1, f: x => `${X(x.ci95_low)}–${X(x.ci95_high)}` }, { h: t('median'), n: 1, f: x => X(x.median) }], arr(r.describe));
+  const pairs = arr(r.pairs), hasDiff = pairs.some(x => x.diff != null);
+  if (pairs.length) h += `<h3>${t('t_pairs')}</h3>` + tbl([{ h: t('a'), f: x => x.a }, { h: t('b'), f: x => x.b }, ...(hasDiff ? [{ h: t('diff'), n: 1, f: x => X(x.diff) }] : []), { h: t('padj'), n: 1, f: x => pTxt(x.p_adj) }], pairs);
   $('tables').innerHTML = h;
   const notes = arr(j.notes); $('notes').innerHTML = notes.length ? `<div class="alert warn"><b>${t('notes_h')}</b><ul>${notes.map(n => `<li>${esc(trR(n, lang))}</li>`).join('')}</ul></div>` : '';
   renderEditor(); setStep(3);
-  const idLike = S.layout.mode === 'long' && !!(S.info.cols[S.layout.value] || {}).id;
-  const ex = explain(j, ds, opts, lang, { valueName: S.layout.mode === 'long' ? S.info.names[S.layout.value] : t('y_default'), termName, tr: x => trR(x, lang), idLike });
+  const idLike = !cat && S.last.layout.mode === 'long' && !!(S.info.cols[S.last.layout.value] || {}).id;
+  const ex = explain(j, ds, opts, lang, { valueName: !cat && S.last.layout.mode === 'long' ? S.info.names[S.last.layout.value] : t('y_default'), groupName: S.info.names[S.last.layout.group] || '', outcomeName: S.info.names[S.last.layout.outcome] || '', termName, tr: x => trR(x, lang), idLike });
   $('headline').textContent = ex.headline;
   $('xgrid').innerHTML = ex.items.map(i => `<div class="xcard ${i.tone}"><h4>${esc(i.title)}</h4><p>${esc(i.text)}</p></div>`).join('');
   const st = rState0();
@@ -239,8 +303,8 @@ function renderResults() {
 }
 function rState0() {
   const { j, ds, opts } = S.last;
-  const st = { file: S.file, sheet: S.sheets[S.si].name, info: S.info, layout: S.layout, ds, opts, ylab: S.style.ylab ?? S.ylab, xlab: S.style.xlab, order: S.style.order, chart: { type: S.chart, error: S.error, points: S.points } };
-  st.methods = rc.methods(j, lang, opts.alpha, x => trR(x, lang), termName); return st;
+  const st = { file: S.file, sheet: S.sheets[S.si].name, info: S.last.info, layout: S.last.layout, ds, opts, ylab: S.style.ylab ?? opts.ylab, xlab: S.style.xlab, order: S.style.order, chart: { type: S.chart, error: S.error, points: S.points } };
+  st.kind = j.kind === 'one' ? 'one' : j.kind; st.methods = rc.methods(j, lang, opts.alpha, x => trR(x, lang), termName, { opts, outliers: S.last.prep && S.last.prep.excluded ? S.last.prep.outliers.length : 0 }); return st;
 }
 
 // ---------- stepper ----------
@@ -249,7 +313,7 @@ document.querySelectorAll('#stepper li').forEach(li => li.onclick = () => { cons
 
 // ---------- guided "what do you want to do" (right after the table) ----------
 function renderNext() {
-  const items = [['see', 'chart:box'], ['bars', 'chart:bar'], ['shape', 'chart:violin'], ['norm', 'chart:qq'], ['pairs', 'chart:heatmap']];
+  const items = S.goal === 'cat' ? [['stack', 'chart:stack'], ['props', 'chart:props']] : [['see', 'chart:box'], ['bars', 'chart:bar'], ['shape', 'chart:violin'], ['norm', 'chart:qq'], ['pairs', 'chart:heatmap']];
   if (S.goal === 'two') items.push(['inter', 'chart:interaction']);
   items.push(['edit', 'edit'], ['methods', 'go:methods'], ['r', 'go:rcode']);
   $('nextgrid').innerHTML = items.map(([k, act]) => `<button type="button" class="nx" data-act="${act}"><small>${t('n_if')}</small><b>${esc(t('n_' + k))}</b><span>→ ${esc(t('n_do_' + k))}</span></button>`).join('');
@@ -361,7 +425,7 @@ async function download(kind, base) {
   else if (kind === 'rmd') save(`${base}.Rmd`, rc.rmd(st, lang), 'text/plain');
   else if (kind === 'csv') {
     const r = j.kind === 'two' ? j.cells : j.res, L = r.letters || {};
-    const rows = [[t('csv_group'), 'n', t('mean'), t('sd'), t('sem'), 'ci95_low', 'ci95_high', t('median'), t('csv_letter')], ...arr(r.describe).map(x => [x.group, x.n, x.mean, x.sd, x.sem, x.ci95_low, x.ci95_high, x.median, L[x.group] || ''])];
+    const rows = j.kind === 'cat' ? [[t('csv_group'), t('outcome'), t('count'), t('total'), t('prop'), 'ci95_low', 'ci95_high', t('csv_letter')], ...arr(r.table).map(x => [x.group, x.outcome, x.count, x.total, x.prop, x.lo, x.hi, L[x.group] || ''])] : [[t('csv_group'), 'n', t('mean'), t('sd'), t('sem'), 'ci95_low', 'ci95_high', t('median'), t('csv_letter')], ...arr(r.describe).map(x => [x.group, x.n, x.mean, x.sd, x.sem, x.ci95_low, x.ci95_high, x.median, L[x.group] || ''])];
     rows.push([]); rows.push([t('a'), t('b'), t('diff'), t('padj')]); arr(r.pairs).forEach(p => rows.push([p.a, p.b, p.diff, p.p_adj]));
     save(`${base}.csv`, '﻿' + rows.map(r => r.map(v => /[",\n]/.test(String(v ?? '')) ? '"' + String(v).replace(/"/g, '""') + '"' : (v ?? '')).join(',')).join('\n'), 'text/csv');
   }

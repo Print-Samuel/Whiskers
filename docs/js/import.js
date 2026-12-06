@@ -102,25 +102,42 @@ export function buildDataset(info, layout) {
   const first = info.headerRow + 2; // spreadsheet row number of the first body row (1-based)
   const note = (r, col, text, why) => { if (out.dropped.length < 50) out.dropped.push({ row: first + r, col: info.names[col], text, why }); out.droppedTotal = (out.droppedTotal || 0) + 1; };
   const addGroup = g => { if (!out.groups.includes(g)) out.groups.push(g); };
+  if (layout.mode === 'cat') {
+    if (layout.group == null || layout.outcome == null) throw new Error('NEED_COLUMNS');
+    if (layout.group === layout.outcome || layout.group === layout.count || layout.outcome === layout.count) throw new Error('SAME_COLUMN');
+    out.outcome = []; out.weight = []; out.outcomes = [];
+    info.body.forEach((r, i) => {
+      const g = cellText(r[layout.group]), o = cellText(r[layout.outcome]); let w = 1;
+      if (layout.count != null) { const x = toNumber(r[layout.count]); if (x === null) { out.blank++; return; } if (Number.isNaN(x)) { note(i, layout.count, cellText(r[layout.count]), 'not-a-number'); return; } w = x; }
+      if (g === '' || o === '') { if (g === '' && o === '') out.blank++; else note(i, g === '' ? layout.group : layout.outcome, '', 'no-group'); return; }
+      out.group.push(g); out.outcome.push(o); out.weight.push(w); out.row.push(first + i); addGroup(g); if (!out.outcomes.includes(o)) out.outcomes.push(o);
+    });
+    out.n = out.weight.reduce((a, b) => a + b, 0); out.droppedTotal = out.droppedTotal || 0; out.rows = out.group.length;
+    return out;
+  }
   if (layout.mode === 'wide') {
     if (!layout.cols || layout.cols.length < 2) throw new Error('NEED_TWO_COLUMNS');
+    if (layout.paired) out.id = [];
     layout.cols.forEach(j => addGroup(info.names[j]));
     info.body.forEach((r, i) => layout.cols.forEach(j => {
       const x = toNumber(r[j]);
       if (x === null) { out.blank++; return; }
       if (Number.isNaN(x)) { note(i, j, cellText(r[j]), 'not-a-number'); return; }
       out.group.push(info.names[j]); out.value.push(x); out.row.push(first + i);
+      if (layout.paired) out.id.push(layout.idCol != null ? cellText(r[layout.idCol]) : String(i + 1));
     }));
   } else if (layout.mode === 'long') {
     if (layout.group == null || layout.value == null) throw new Error('NEED_COLUMNS');
     if (layout.group === layout.value) throw new Error('SAME_COLUMN');
     if (layout.factor2 != null) out.factor2 = [];
+    if (layout.paired) { if (layout.id == null) throw new Error('NEED_COLUMNS'); if ([layout.group, layout.value].includes(layout.id)) throw new Error('SAME_COLUMN'); out.id = []; }
     info.body.forEach((r, i) => {
       const x = toNumber(r[layout.value]), g = cellText(r[layout.group]), f = layout.factor2 != null ? cellText(r[layout.factor2]) : null;
       if (x === null) { out.blank++; return; }
       if (Number.isNaN(x)) { note(i, layout.value, cellText(r[layout.value]), 'not-a-number'); return; }
       if (g === '') { note(i, layout.group, '', 'no-group'); return; }
       if (f === '') { note(i, layout.factor2, '', 'no-group'); return; }
+      if (layout.paired) { const sid = cellText(r[layout.id]); if (sid === '') { note(i, layout.id, '', 'no-group'); return; } out.id.push(sid); }
       out.group.push(g); out.value.push(x); out.row.push(first + i); if (f !== null) out.factor2.push(f); addGroup(g);
     });
   } else throw new Error('NO_LAYOUT');

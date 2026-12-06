@@ -10,7 +10,7 @@ for (const f of ['app.js']) for (const m of fs.readFileSync('docs/js/' + f, 'utf
 for (const k of used) assert.ok(k in T.en, 'missing key ' + k);
 // every English string the R core can emit has a Spanish translation
 const R = fs.readFileSync('R/stats.R', 'utf8');
-const strings = [...R.matchAll(/(?:name = |post <- |notes, |stop\()"([^"]+)"/g)].map(m => m[1]);
+const strings = [...(R + fs.readFileSync('R/more.R','utf8')).matchAll(/(?:name = |post <- |notes, |stop\()"([^"]+)"/g)].map(m => m[1]);
 assert.ok(strings.length >= 12, 'found ' + strings.length);
 for (const s of strings.filter(x => !x.endsWith('too few in: ') && x !== 'Games-Howell')) assert.notEqual(trR(s, 'es'), s, 'untranslated R string: ' + s);
 assert.equal(trR("3 value(s) in 'v' are not numbers and were left out.", 'es'), '3 valor(es) no son números y se dejaron fuera.');

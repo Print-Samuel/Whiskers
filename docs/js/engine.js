@@ -7,7 +7,7 @@ export function start(onStatus = () => {}) {
     webR = new WebR({ baseUrl: new URL('./webr/', location.href).href, channelType: ChannelType.PostMessage });
     await webR.init();
     onStatus('sources');
-    for (const f of ['cld.R', 'stats.R', 'plots.R', 'json.R', 'api.R']) {
+    for (const f of ['cld.R', 'stats.R', 'more.R', 'plots.R', 'json.R', 'api.R']) {
       const txt = await (await fetch(new URL('./r/' + f, location.href))).text();
       await webR.FS.writeFile('/tmp/' + f, new TextEncoder().encode(txt));
       await webR.evalRVoid(`source('/tmp/${f}')`);
@@ -24,6 +24,16 @@ async function bindVec(name, kind, arr) {
 }
 export async function run(ds, opts) {
   await start();
+  if (ds.outcome) {   // categorical outcome: counts per group
+    await bindVec('wh_g', 'chr', ds.group.map(String)); await bindVec('wh_o', 'chr', ds.outcome.map(String)); await bindVec('wh_w', 'num', ds.weight);
+    await bindVec('wh_alpha', 'num', [opts.alpha]); await bindVec('wh_xlab', 'chr', [opts.xlab || 'Group']);
+    return JSON.parse(await webR.evalRString(`wh_run_cat(wh_g, wh_o, ${opts.hasCount ? 'wh_w' : 'NULL'}, wh_alpha, wh_xlab)`));
+  }
+  if (ds.id) {   // paired / repeated measures
+    await bindVec('wh_g', 'chr', ds.group.map(String)); await bindVec('wh_v', 'num', ds.value); await bindVec('wh_id', 'chr', ds.id.map(String));
+    await bindVec('wh_alpha', 'num', [opts.alpha]); await bindVec('wh_test', 'chr', [opts.test]); await bindVec('wh_ylab', 'chr', [opts.ylab || 'Value']); await bindVec('wh_xlab', 'chr', [opts.xlab || 'Condition']);
+    return JSON.parse(await webR.evalRString('wh_run_paired(wh_g, wh_v, wh_id, wh_alpha, wh_test, wh_ylab, wh_xlab)'));
+  }
   await bindVec('wh_g', 'chr', ds.group.map(String));
   await bindVec('wh_v', 'num', ds.value);
   if (ds.factor2) await bindVec('wh_f', 'chr', ds.factor2.map(String)); else await webR.evalRVoid('wh_f <- NULL');
@@ -31,6 +41,7 @@ export async function run(ds, opts) {
   await bindVec('wh_test', 'chr', [opts.test]);
   await bindVec('wh_ylab', 'chr', [opts.ylab || 'Value']);
   await bindVec('wh_xlab', 'chr', [opts.xlab || 'Group']);
-  const s = await webR.evalRString('wh_run(wh_g, wh_v, wh_f, wh_alpha, wh_test, wh_ylab, wh_xlab)');
+  if (opts.control) await bindVec('wh_control', 'chr', [opts.control]); else await webR.evalRVoid('wh_control <- NULL');
+  const s = await webR.evalRString('wh_run(wh_g, wh_v, wh_f, wh_alpha, wh_test, wh_ylab, wh_xlab, FALSE, NULL, wh_control)');
   return JSON.parse(s);
 }

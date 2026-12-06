@@ -53,7 +53,7 @@ pairs_to_matrix <- function(pairs, lv) {
 }
 
 # One call: describe, check assumptions, pick the test, post-hoc, letters. test = "auto" | "anova" | "welch" | "kruskal"
-compare_groups <- function(data, y, group, alpha = 0.05, test = "auto") {
+compare_groups <- function(data, y, group, alpha = 0.05, test = "auto", control = NULL) {
   d <- data.frame(y = suppressWarnings(as.numeric(data[[y]])), g = factor(data[[group]]))
   bad <- sum(is.na(d$y) & !is.na(data[[y]]) & nzchar(as.character(data[[y]])))
   d <- d[!is.na(d$y) & !is.na(d$g), ]; d$g <- droplevels(d$g)
@@ -101,10 +101,17 @@ compare_groups <- function(data, y, group, alpha = 0.05, test = "auto") {
     notes <- c(notes, "Kruskal-Wallis compares rank distributions, not means; it assumes similar shapes across groups.")
   }
   if (!is.finite(omni$p)) stop("The test could not be computed with these data (a group probably has no variation).")
-  pm <- pairs_to_matrix(pairs, levels(d$g))[ord, ord, drop = FALSE]
-  lett <- cld_letters(pm, alpha)
+  vs_control <- !is.null(control) && nzchar(control) && k > 2
+  if (vs_control) {
+    cp <- control_pairs(d$y, d$g, control, if (test == "kruskal") "kruskal" else if (test == "welch") "welch" else "anova"); pairs <- cp$pairs; post <- cp$method
+    lett <- setNames(rep("", k), levels(d$g)); lett[pairs$a] <- stars_for(pairs$p_adj, alpha)
+    notes <- c(notes, "Marks show each group against the control only: * p < alpha, ** p < 0.01, *** p < 0.001, ns not significant.")
+  } else {
+    pm <- pairs_to_matrix(pairs, levels(d$g))[ord, ord, drop = FALSE]
+    lett <- cld_letters(pm, alpha)
+  }
   list(describe = desc[match(ord, desc$group), ], assumptions = asm, omnibus = omni, posthoc_method = post,
-       pairs = pairs, letters = lett, order = ord, alpha = alpha, notes = notes)
+       pairs = pairs, letters = lett, order = ord, alpha = alpha, notes = notes, control = if (vs_control) control else NULL)
 }
 
 # Two-factor ANOVA (A * B) plus compact letters across every A x B combination (Tukey on the combined cell).

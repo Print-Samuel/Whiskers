@@ -1,23 +1,47 @@
-# Entry point used by the page. g, v (and f for a second factor) arrive as plain vectors. Returns one JSON string.
-wh_run <- function(g, v, f = NULL, alpha = 0.05, test = "auto", ylab = "Value", xlab = "Group", keep_order = FALSE, group_order = NULL) {
+# Entry points used by the page. Each returns one JSON string.
+wh_svg_open <- function(w, h) { f <- tempfile(fileext = ".svg"); svg(f, width = w, height = h); f }
+wh_svg_read <- function(f) paste(readLines(f, warn = FALSE), collapse = "\n")
+
+# Independent groups (one factor) or two factors. control = name of a control group for "each group vs control" comparisons.
+wh_run <- function(g, v, f = NULL, alpha = 0.05, test = "auto", ylab = "Value", xlab = "Group", keep_order = FALSE, group_order = NULL, control = NULL) {
   two <- !is.null(f) && length(f) > 0
   d <- data.frame(g = g, v = v, stringsAsFactors = FALSE)
   if (two) d$f <- f
   k <- length(unique(g)); w <- min(14, max(5, 0.9 * k + 1.8))
-  file <- tempfile(fileext = ".svg")
+  if (length(control) == 0 || is.na(control) || !nzchar(control) || two) control <- NULL
   if (two) {
     r <- anova_two_way(d, "v", "g", "f", alpha)
-    svg(file, width = max(w, 0.9 * length(r$cells$order) + 1.8), height = 4.6); on.exit(try(dev.off(), silent = TRUE))
-    draw_groups(r$data, "y", "g", r$cells, ylab = ylab, xlab = xlab, order = if (keep_order) NULL else NULL)
+    file <- wh_svg_open(max(w, 0.9 * length(r$cells$order) + 1.8), 4.6); on.exit(try(dev.off(), silent = TRUE))
+    draw_groups(r$data, "y", "g", r$cells, ylab = ylab, xlab = xlab)
     out <- list(kind = "two", anova = r$table, balanced = r$balanced, cells = r$cells, notes = r$notes)
   } else {
-    r <- compare_groups(d, "v", "g", alpha, test)
-    svg(file, width = w, height = 4.4); on.exit(try(dev.off(), silent = TRUE))
+    r <- compare_groups(d, "v", "g", alpha, test, control = control)
+    file <- wh_svg_open(w, 4.4); on.exit(try(dev.off(), silent = TRUE))
     draw_groups(d, "v", "g", r, ylab = ylab, xlab = xlab, order = if (keep_order && length(group_order)) intersect(group_order, r$order) else NULL)
     out <- list(kind = "one", res = r, notes = r$notes)
   }
   dev.off(); on.exit()
-  out$svg <- paste(readLines(file, warn = FALSE), collapse = "\n")
-  out$r_version <- R.version.string
+  out$svg <- wh_svg_read(file); out$r_version <- R.version.string
+  wh_json(out)
+}
+
+# Same subjects measured under every condition. id identifies the subject.
+wh_run_paired <- function(g, v, id, alpha = 0.05, test = "auto", ylab = "Value", xlab = "Condition") {
+  d <- data.frame(g = g, y = v, id = id, stringsAsFactors = FALSE)
+  r <- compare_paired(d, "y", "g", "id", alpha, test)
+  file <- wh_svg_open(min(14, max(5, 0.9 * length(r$order) + 1.8)), 4.4); on.exit(try(dev.off(), silent = TRUE))
+  draw_groups(r$long, "y", "g", r, ylab = ylab, xlab = xlab, order = r$order, id = "id")
+  dev.off(); on.exit()
+  out <- list(kind = "paired", res = r, notes = r$notes, svg = wh_svg_read(file), r_version = R.version.string)
+  wh_json(out)
+}
+
+# Counts of outcome categories per group (weight = optional count column).
+wh_run_cat <- function(g, o, w = NULL, alpha = 0.05, xlab = "Group") {
+  r <- compare_categorical(g, o, if (length(w)) w else NULL, alpha)
+  file <- wh_svg_open(min(14, max(5, 0.9 * length(r$groups) + 3)), 4.4); on.exit(try(dev.off(), silent = TRUE))
+  draw_cat(r, xlab = xlab)
+  dev.off(); on.exit()
+  out <- list(kind = "cat", res = r, notes = r$notes, svg = wh_svg_read(file), r_version = R.version.string)
   wh_json(out)
 }
