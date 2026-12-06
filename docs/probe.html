@@ -1,0 +1,12 @@
+<!doctype html><meta charset="utf-8"><pre id="out">loading…</pre>
+<script type="module">
+import { WebR, ChannelType } from './webr/webr.js';
+const out = document.getElementById('out');
+try {
+  const t0 = performance.now();
+  const webR = new WebR({ baseUrl: new URL('./webr/', location.href).href, channelType: ChannelType.PostMessage });
+  await webR.init();
+  const v = await webR.evalRString('paste(R.version.string, "| shapiro p =", signif(shapiro.test(residuals(aov(weight~group, PlantGrowth)))$p.value, 4))');
+  out.textContent = 'OK ' + v + ' | ' + Math.round(performance.now() - t0) + ' ms | SAB=' + (typeof SharedArrayBuffer !== 'undefined') + ' isolated=' + self.crossOriginIsolated;
+} catch (e) { out.textContent = 'ERR ' + e + (e && e.stack ? '\n' + e.stack : ''); }
+</script>

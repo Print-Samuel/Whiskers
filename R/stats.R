@@ -100,3 +100,23 @@ compare_groups <- function(data, y, group, alpha = 0.05, test = "auto") {
   list(describe = desc[match(ord, desc$group), ], assumptions = asm, omnibus = omni, posthoc_method = post,
        pairs = pairs, letters = lett, order = ord, alpha = alpha, notes = notes)
 }
+
+# Two-factor ANOVA (A * B) plus compact letters across every A x B combination (Tukey on the combined cell).
+anova_two_way <- function(data, y, a, b, alpha = 0.05) {
+  d <- data.frame(y = suppressWarnings(as.numeric(data[[y]])), A = factor(data[[a]]), B = factor(data[[b]]))
+  d <- d[stats::complete.cases(d), ]; d$A <- droplevels(d$A); d$B <- droplevels(d$B)
+  if (nlevels(d$A) < 2 || nlevels(d$B) < 2) stop("Each factor needs at least two levels.")
+  tab <- table(d$A, d$B)
+  if (any(tab == 0)) stop("Some combinations of the two factors have no data, so the interaction cannot be estimated.")
+  if (any(tab < 2)) stop("Every combination of the two factors needs at least 2 observations.")
+  balanced <- length(unique(as.vector(tab))) == 1
+  s <- summary(aov(y ~ A * B, data = d))[[1]]
+  out <- data.frame(term = c(a, b, paste(a, b, sep = ":"), "Residuals"), df = s[["Df"]], ss = s[["Sum Sq"]], ms = s[["Mean Sq"]],
+                    F = s[["F value"]], p = s[["Pr(>F)"]], stringsAsFactors = FALSE)
+  notes <- character(0)
+  if (!balanced) notes <- c(notes, "Unbalanced design: sums of squares are sequential (type I), so the order of the factors can change the result.")
+  if (!is.na(out$p[3]) && out$p[3] < alpha) notes <- c(notes, "The interaction is significant: read the effect of each factor within the other, not on its own.")
+  cell <- data.frame(y = d$y, g = interaction(d$A, d$B, sep = " | ", drop = TRUE))
+  cmp <- compare_groups(cell, "y", "g", alpha = alpha, test = "anova")
+  list(table = out, balanced = balanced, cells = cmp, notes = c(notes, cmp$notes), alpha = alpha)
+}

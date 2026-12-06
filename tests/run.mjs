@@ -79,6 +79,20 @@ d <- data.frame(y = c('1.2','1.4','n/a','1.1','2.5','2.7','',' 2.9','2.6'), g = 
 r <- compare_groups(d, 'y', 'g'); if (any(grepl('not numbers', r$notes)) && sum(r$describe$n) == 7) 'OK' else paste(sum(r$describe$n), paste(r$notes, collapse = '|'))`);
 await t('Identical values in every group do not crash', `
 d <- data.frame(y = rep(5, 12), g = rep(c('a','b','c'), each = 4)); r <- compare_groups(d, 'y', 'g'); 'OK'`);
+// 4b. two-factor ANOVA
+await t('Two-way ANOVA (ToothGrowth) equals base R aov and the published F values (15.572, 92.000, 4.107)', `
+d <- ToothGrowth; d$dose <- factor(d$dose); r <- anova_two_way(d, 'len', 'supp', 'dose'); s <- summary(aov(len ~ supp * dose, d))[[1]]
+ok <- all(abs(r$table$F[1:3] - s[['F value']][1:3]) < 1e-9) && all(abs(r$table$p[1:3] - s[['Pr(>F)']][1:3]) < 1e-12) &&
+  abs(r$table$F[1] - 15.572) < 5e-4 && abs(r$table$F[2] - 92.000) < 5e-4 && abs(r$table$F[3] - 4.107) < 5e-4 && r$balanced
+if (ok) 'OK' else paste(round(r$table$F, 3), collapse = ' ')`);
+await t('Two-way: letters over the 6 cells, interaction note, errors for empty / single-observation cells', `
+d <- ToothGrowth; d$dose <- factor(d$dose); r <- anova_two_way(d, 'len', 'supp', 'dose')
+e1 <- tryCatch(anova_two_way(d[!(d$supp == 'OJ' & d$dose == '2'), ], 'len', 'supp', 'dose'), error = function(e) conditionMessage(e))
+e2 <- tryCatch(anova_two_way(rbind(d[!(d$supp == 'OJ' & d$dose == '2'), ], d[d$supp == 'OJ' & d$dose == '2', ][1, ]), 'len', 'supp', 'dose'), error = function(e) conditionMessage(e))
+if (length(r$cells$letters) == 6 && any(grepl('interaction is significant', r$notes)) && grepl('no data', e1) && grepl('at least 2', e2)) 'OK' else paste(length(r$cells$letters), e1, '|', e2)`);
+await t('Two-way unbalanced design is flagged', `
+d <- ToothGrowth; d$dose <- factor(d$dose); d <- d[-c(1, 2, 3), ]; r <- anova_two_way(d, 'len', 'supp', 'dose')
+if (!r$balanced && any(grepl('Unbalanced', r$notes))) 'OK' else 'not flagged'`);
 // 5. plot
 await t('Plot: SVG with every data point drawn (45 data points)', `
 r <- compare_groups(PlantGrowth, 'weight', 'group'); f <- plot_groups(PlantGrowth, 'weight', 'group', r)
