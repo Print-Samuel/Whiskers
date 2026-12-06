@@ -15,7 +15,7 @@ Load your Excel data, pick the groups, and get the right test, the post-hoc lett
 - Box plot with all points, mean marker and letters (SVG).
 
 ## Tests
-`node tests/run.mjs` runs 17 checks inside WebR (R 4.6): agreement with base R, a published letter example, simulations of the error rate under no real difference, and input-error handling.
+`npm install` once, then `npm test` (`node tests/run.mjs`) runs 17 checks inside WebR (R 4.6): agreement with base R, a published letter example, simulations of the error rate under no real difference, and input-error handling.
 
 ## Not yet verified
 Behaviour inside a real browser, loading of extra R packages (ggplot2, emmeans) in WebR, Dunnett vs control, two-factor ANOVA, paired designs.

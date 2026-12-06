@@ -1,0 +1,9 @@
+{
+  "name": "whiskers",
+  "version": "0.0.1",
+  "private": true,
+  "description": "Statistics for plant research, powered by R in your browser.",
+  "type": "module",
+  "scripts": { "test": "node tests/run.mjs" },
+  "dependencies": { "webr": "0.6.1" }
+}
