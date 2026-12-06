@@ -242,3 +242,7 @@ body.noscroll{overflow:hidden}
 .seg.pl{display:inline-flex;margin:0 0 14px}
 .seg.pl button{white-space:normal}
 .goals{grid-template-columns:repeat(auto-fit,minmax(200px,1fr))}
+.linkbtn{background:none;border:0;padding:0;font:inherit;font-weight:600;color:inherit;text-decoration:underline;text-underline-offset:3px;cursor:pointer}
+.linkbtn:hover{color:#e8112d}
+.btab .sigrow td{background:#fff5f6}
+#batchres{margin-top:32px}

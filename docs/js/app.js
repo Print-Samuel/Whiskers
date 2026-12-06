@@ -7,6 +7,7 @@ import { initFx, popResults } from './fx.js';
 import { drawChart, CHARTS, PALS, DEFAULT_STYLE } from './charts.js';
 import { validate } from './checks.js';
 import { prepare, TRANS, tLabel } from './prep.js';
+import * as ses from './session.js';
 
 const $ = id => document.getElementById(id);
 const esc = s => String(s ?? '').replace(/[&<>"]/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]));
@@ -26,6 +27,7 @@ function applyLang() {
   setR(rState);
   if (S.info) { renderForm(); renderPreview(); }
   if (S.last && S.example) runAnalysis(); else if (S.last) renderResults();
+  if (S.batch) renderBatch();
 }
 function setR(state, msg) {
   rState = state; const el = $('rstatus');
@@ -53,12 +55,13 @@ function reanalyze(resetLayout) {
   S.info = analyzeTable(S.sheets[S.si].data, S.header);
   if (resetLayout || !S.layout) { S.control = null; S.trans = 'none'; S.dropOut = false; S.layout = suggestLayout(S.info); S.goal = S.layout.mode === 'wide' ? 'wide' : 'one'; }
   if (!S.example) S.ylab = (S.layout.mode === 'long' && S.info.names[S.layout.value]) || t('y_default');
-  $('config').hidden = false; $('results').hidden = true; S.last = null; resetStyle(); setStep(2);
+  $('config').hidden = false; $('results').hidden = true; $('batchres').hidden = true; S.batch = null; S.last = null; resetStyle(); setStep(2);
   renderForm(); renderPreview();
 }
 async function loadFile(f) {
   showErr('');
   try {
+    if (/\.json$/i.test(f.name)) { await restore(ses.parse(await f.text())); return; }
     if (/\.xlsx$/i.test(f.name)) {
       const out = await window.readXlsxFile(f);
       setSheets(out.map(o => ({ name: o.sheet, data: o.data })), f.name);
@@ -88,6 +91,7 @@ function setGoal(g) {
   const info = S.info, num = info.cols.filter(c => isNumCol(c) && !c.id), txt = info.cols.filter(c => c.kind === 'text'); S.goal = g;
   if (g === 'wide') S.layout = { mode: 'wide', cols: num.map(c => c.index) };
   else if (g === 'paired') { const idc = subjectCol(); S.layout = { mode: 'wide', paired: true, cols: num.map(c => c.index), idCol: idc ? idc.index : null }; }
+  else if (g === 'batch') { const group = (txt[0] || info.cols[0]).index; S.layout = { mode: 'batch', group, cols: num.filter(c => c.index !== group).map(c => c.index) }; }
   else if (g === 'cat') { const group = (txt[0] || info.cols[0]).index, oc = txt.find(c => c.index !== group) || info.cols.find(c => c.index !== group) || info.cols[0]; S.layout = { mode: 'cat', group, outcome: oc.index, count: null }; }
   else {
     const prev = S.layout, group = prev.mode === 'long' ? prev.group : (txt[0] || info.cols[0]).index, value = prev.mode === 'long' ? prev.value : (num[0] || info.cols[1] || info.cols[0]).index;
@@ -95,17 +99,21 @@ function setGoal(g) {
     S.layout = { mode: 'long', group, value, factor2: f2 };
   }
   if (!S.example) S.ylab = defaultYlab();
+  $('batchres').hidden = true;
   renderForm(); renderPreview();
 }
 function renderForm() {
   const L = S.layout, info = S.info, goal = S.goal, txt = info.cols.filter(c => c.kind === 'text');
-  let h = `<div class="goalbox"><h3 class="gh">${t('goal_h')}</h3><div class="goals" role="radiogroup">` + ['one', 'two', 'wide', 'paired', 'cat'].map(g => `<label class="goal ${goal === g ? 'on' : ''}"><input type="radio" name="goal" value="${g}" ${goal === g ? 'checked' : ''}><b>${t('goal_' + g)}</b><span>${t('goal_' + g + '_d')}</span></label>`).join('') + '</div>';
+  let h = `<div class="goalbox"><h3 class="gh">${t('goal_h')}</h3><div class="goals" role="radiogroup">` + ['one', 'two', 'wide', 'paired', 'cat', 'batch'].map(g => `<label class="goal ${goal === g ? 'on' : ''}"><input type="radio" name="goal" value="${g}" ${goal === g ? 'checked' : ''}><b>${t('goal_' + g)}</b><span>${t('goal_' + g + '_d')}</span></label>`).join('') + '</div>';
   if (goal === 'one' && txt.length >= 2) h += `<div class="suggest"><span>💡 ${esc(t('suggest_two').replace('{a}', txt[0].name).replace('{b}', txt[1].name))}</span><button type="button" class="pill small" id="sg_two">${t('suggest_two_yes')}</button></div>`;
   h += '</div><div class="stepcards">';
-  const wideLike = goal === 'wide' || (goal === 'paired' && L.mode === 'wide'), chips = () => '<div class="chips">' + info.cols.filter(isNumCol).map(c => `<label class="chip ${(L.cols || []).includes(c.index) ? 'on' : ''}"><input type="checkbox" class="f_col" value="${c.index}" ${(L.cols || []).includes(c.index) ? 'checked' : ''}><span>${esc(c.name)}</span>${c.id ? `<em>${esc(t('kind_id'))}</em>` : ''}</label>`).join('') + '</div>';
+  const wideLike = goal === 'wide' || goal === 'batch' || (goal === 'paired' && L.mode === 'wide'), chips = () => '<div class="chips">' + info.cols.filter(isNumCol).map(c => `<label class="chip ${(L.cols || []).includes(c.index) ? 'on' : ''}"><input type="checkbox" class="f_col" value="${c.index}" ${(L.cols || []).includes(c.index) ? 'checked' : ''}><span>${esc(c.name)}</span>${c.id ? `<em>${esc(t('kind_id'))}</em>` : ''}</label>`).join('') + '</div>';
   const optSel = (id, sel, noneKey, n) => `<select id="${id}" aria-labelledby="sq${n}"><option value="">${esc(t(noneKey))}</option>${info.cols.map(c => `<option value="${c.index}" ${sel === c.index ? 'selected' : ''}>${esc(c.name)}</option>`).join('')}</select>`;
   if (goal === 'paired') h += `<div class="seg pl" id="f_pl" role="group">${[['wide', 'pl_wide'], ['long', 'pl_long']].map(([m, k]) => `<button type="button" data-m="${m}" class="${L.mode === m ? 'on' : ''}">${t(k)}</button>`).join('')}</div>`;
-  if (goal === 'cat') {
+  if (goal === 'batch') {
+    h += stepCard(1, t('q_group'), t('hint_group'), `<div class="selwrap">${colSelect('f_group', L.group, 1)}</div><div class="colinfo" id="ci_group">${colInfo(L.group)}</div>`);
+    h += stepCard(2, t('q_bcols'), t('hint_bcols'), chips());
+  } else if (goal === 'cat') {
     h += stepCard(1, t('q_group'), t('hint_group_cat'), `<div class="selwrap">${colSelect('f_group', L.group, 1)}</div><div class="colinfo" id="ci_group">${colInfo(L.group)}</div>`);
     h += stepCard(2, t('q_outcome'), t('hint_outcome'), `<div class="selwrap">${colSelect('f_outc', L.outcome, 2)}</div><div class="colinfo" id="ci_outc">${colInfo(L.outcome)}</div>`);
     h += stepCard(3, t('q_count'), t('hint_count'), `<div class="selwrap">${optSel('f_count', L.count, 'count_none', 3)}</div>`);
@@ -129,9 +137,9 @@ function renderForm() {
   if (goal === 'paired') h += `<label>${t('test')}<select id="f_test">${[['auto', 't_auto'], ['parametric', 't_pparam'], ['rank', 't_prank']].map(([v, k]) => `<option value="${v}" ${v === S.ptest ? 'selected' : ''}>${t(k)}</option>`).join('')}</select><small id="testdesc">${t('td_p_' + S.ptest)}</small></label>`;
   else if (goal !== 'cat') h += `<label>${t('test')}<select id="f_test">${[['auto', 't_auto'], ['anova', 't_anova'], ['welch', 't_welch'], ['kruskal', 't_kruskal']].map(([v, k]) => `<option value="${v}" ${v === S.test ? 'selected' : ''}>${t(k)}</option>`).join('')}</select><small id="testdesc">${t('td_' + S.test)}</small></label>`;
   if (goal === 'one' || goal === 'wide') h += `<label>${t('post_h')}<select id="f_post"><option value="all" ${S.control == null ? 'selected' : ''}>${t('post_all')}</option><option value="ctrl" ${S.control != null ? 'selected' : ''}>${t('post_ctrl')}</option></select><small>${t('post_hint')}</small></label><label id="ctrlwrap" ${S.control == null ? 'hidden' : ''}>${t('ctrl_h')}<select id="f_ctrl"></select></label>`;
-  if (goal !== 'cat') h += `<label>${t('trans_h')}<select id="f_trans">${TRANS.map(k => `<option value="${k}" ${S.trans === k ? 'selected' : ''}>${t('tr_' + k)}</option>`).join('')}</select><small>${t('trans_hint')}</small></label>`;
+  if (goal !== 'cat' && goal !== 'batch') h += `<label>${t('trans_h')}<select id="f_trans">${TRANS.map(k => `<option value="${k}" ${S.trans === k ? 'selected' : ''}>${t('tr_' + k)}</option>`).join('')}</select><small>${t('trans_hint')}</small></label>`;
   if (goal !== 'cat' && goal !== 'paired') h += `<label class="chk"><span><input type="checkbox" id="f_out" ${S.dropOut ? 'checked' : ''}> ${t('out_h')}</span><small>${t('out_hint')}</small></label>`;
-  if (goal !== 'cat') h += `<label>${t('ylab')}<input type="text" id="f_ylab" value="${esc(S.ylab)}"></label>`;
+  if (goal !== 'cat' && goal !== 'batch') h += `<label>${t('ylab')}<input type="text" id="f_ylab" value="${esc(S.ylab)}"></label>`;
   h += '</div></details>';
   $('form').innerHTML = h; $('run').textContent = t('run');
   const on = (id, fn) => { const e = $(id); if (e) e.onchange = fn; };
@@ -172,7 +180,7 @@ function fillCtrl() {
   el.innerHTML = g.map(x => `<option value="${esc(x)}" ${x === S.control ? 'selected' : ''}>${esc(x)}</option>`).join('');
 }
 function dataset() { try { return buildDataset(S.info, S.layout); } catch (e) { return { error: e.message }; } }
-function roleOf(j) { const L = S.layout; if (L.mode === 'cat') return j === L.group ? 'group' : j === L.outcome ? 'outcome' : j === L.count ? 'count' : ''; if (L.mode === 'wide') return (L.cols || []).includes(j) ? 'col' : j === L.idCol ? 'id' : ''; return j === L.group ? 'group' : j === L.value ? 'value' : j === L.factor2 ? 'f2' : j === L.id ? 'id' : ''; }
+function roleOf(j) { const L = S.layout; if (L.mode === 'batch') return j === L.group ? 'group' : (L.cols || []).includes(j) ? 'col' : ''; if (L.mode === 'cat') return j === L.group ? 'group' : j === L.outcome ? 'outcome' : j === L.count ? 'count' : ''; if (L.mode === 'wide') return (L.cols || []).includes(j) ? 'col' : j === L.idCol ? 'id' : ''; return j === L.group ? 'group' : j === L.value ? 'value' : j === L.factor2 ? 'f2' : j === L.id ? 'id' : ''; }
 function renderPreview() {
   S.stale = true; renderNext();
   const nc = Math.min(12, S.info.names.length), roleTag = r => r ? `<em>${t('role_' + (r === 'col' ? 'group' : r))}</em>` : '';
@@ -200,6 +208,42 @@ function renderChecks(ds) {
   const rd = $('ready'); rd.hidden = bad || !ds || !ds.n; if (!rd.hidden) rd.textContent = '✓ ' + t('ready').replace('{n}', ds.n).replace('{k}', ds.groups.length * (ds.factor2 ? new Set(ds.factor2).size : 1));
 }
 
+// ---------- save / reopen / share ----------
+function snapshot() {
+  const sh = S.sheets[S.si]; if (!sh) return null;
+  return { app: 'whiskers', v: 1, lang, file: S.file, sheets: [{ name: sh.name, data: sh.data }], si: 0, header: S.header, goal: S.goal, layout: S.layout, alpha: S.alpha, test: S.test, ptest: S.ptest, control: S.control, trans: S.trans, dropOut: S.dropOut, ylab: S.ylab, chart: S.chart, points: S.points, error: S.error, style: S.style, ran: !!(S.last || S.batch), example: S.example };
+}
+async function restore(o) {
+  if (!o || o.app !== 'whiskers' || !o.sheets || !o.sheets.length) throw new Error(t('sess_bad'));
+  S.sheets = o.sheets; S.si = 0; S.file = o.file ?? null; S.header = o.header || 0; S.example = false;
+  S.info = analyzeTable(S.sheets[0].data, S.header); S.layout = o.layout; S.goal = o.goal;
+  Object.assign(S, { alpha: o.alpha ?? 0.05, test: o.test || 'auto', ptest: o.ptest || 'auto', control: o.control ?? null, trans: o.trans || 'none', dropOut: !!o.dropOut, ylab: o.ylab || 'Value', chart: o.chart || 'box', points: o.points !== false, error: o.error || 'sem' });
+  const style = { ...DEFAULT_STYLE, order: null, names: {}, hidden: [], xlab: null, ylab: null, pngScale: 3, ...(o.style || {}) };
+  S.style = style; S.last = null; S.batch = null; $('config').hidden = false; $('results').hidden = true; $('batchres').hidden = true; setStep(2); renderForm(); renderPreview();
+  if (o.ran) { await engine.start(); await runAnalysis(); if (S.last) { S.style = { ...style }; renderResults(); } }
+  $('config').scrollIntoView({ behavior: 'smooth' });
+}
+async function shareLink() {
+  const snap = snapshot(); if (!snap) return; const tok = await ses.pack(snap);
+  if (tok.length > 14000) return showErr(t('link_big'));
+  const url = location.origin + location.pathname + '#s=' + tok;
+  try { await navigator.clipboard.writeText(url); } catch { window.prompt(t('dl_link'), url); }
+  const b = document.querySelector('[data-dl=link]'); if (b) { const o = b.textContent; b.textContent = '✓ ' + t('link_copied'); setTimeout(() => b.textContent = o, 1800); }
+}
+function reportHtml() {
+  const batch = !$('batchres').hidden, esc2 = esc, d = new Date().toISOString().slice(0, 10);
+  const css = 'body{font:15px/1.55 Inter,Helvetica,Arial,sans-serif;max-width:860px;margin:32px auto;padding:0 20px;color:#111}h1{font-size:28px;margin:0 0 4px}h2{font-size:18px;margin:28px 0 8px;border-top:1px solid #ddd;padding-top:14px}.meta{color:#666;font-size:13px}.headline{font-size:19px;font-weight:600;margin:14px 0}.cards{display:grid;grid-template-columns:repeat(auto-fit,minmax(190px,1fr));gap:10px}.c,.xcard{border:1px solid #ddd;border-radius:10px;padding:10px 12px}.c small{display:block;color:#666;text-transform:uppercase;font-size:11px}.c b{display:block;font-size:17px}.badge{font-size:12px;font-weight:700}.badge.bad{color:#b00020}.note{color:#555;font-size:13px}.xgrid{display:grid;gap:10px}.xcard h4{margin:0 0 4px}.xcard p{margin:0}table{border-collapse:collapse;width:100%;font-size:13.5px;margin:6px 0 16px}th,td{border-bottom:1px solid #e5e5e5;padding:5px 8px;text-align:left}th.n,td.n{text-align:right;font-variant-numeric:tabular-nums}svg{max-width:100%;height:auto}pre{background:#f6f6f6;padding:12px;overflow:auto;font-size:12.5px;border-radius:8px;white-space:pre-wrap}.m{background:#f6f6f6;padding:12px;border-radius:8px}button,.linkbtn{all:unset}@media print{h2{break-after:avoid}.xcard,.c,svg,table{break-inside:avoid}}';
+  const src = S.file ? `${S.file}${S.sheets[S.si] && S.sheets.length > 1 ? ' · ' + S.sheets[S.si].name : ''}` : '';
+  let body = `<h1>${t('rep_title')}</h1><p class="meta">${esc2(d)}${src ? ' · ' + esc2(src) : ''} · Whiskers · ${esc2(((S.last || S.batch || {}).j || {}).r_version || 'R')}</p>`;
+  if (batch) body += `<p class="headline">${esc2($('bheadline').textContent)}</p>${$('btable').innerHTML}<p class="note">${esc2($('bnote').textContent)}</p><h2>${t('rcode_h')}</h2><pre>${esc2($('brcode').textContent)}</pre>`;
+  else body += `<p class="headline">${esc2($('headline').textContent)}</p><div style="text-align:center">${(S.curSvg || '').replace(/^<\?xml[^>]*\?>\s*/, '')}</div><p class="note">${esc2($('lettersnote').textContent)}</p><h2>${t('rep_checks')}</h2><div class="cards">${$('fourchecks').innerHTML}</div><h2>${t('explain_h')}</h2><div class="xgrid">${$('xgrid').innerHTML}</div><h2>${t('rep_tables')}</h2>${$('tables').innerHTML}${$('notes').innerHTML}<h2>${t('methods_h')}</h2><div class="m">${esc2($('methods').textContent)}</div><h2>${t('rcode_h')}</h2><pre>${esc2($('rcode').textContent)}</pre>`;
+  return `<!doctype html><html lang="${lang}"><head><meta charset="utf-8"><title>${esc2(t('rep_title'))}</title><style>${css}</style></head><body>${body}<p class="note" style="margin-top:28px">${t('rep_made')}</p></body></html>`;
+}
+function printReport() {
+  const f = document.createElement('iframe'); f.style.cssText = 'position:fixed;right:0;bottom:0;width:0;height:0;border:0'; document.body.appendChild(f);
+  f.onload = () => { try { f.contentWindow.focus(); f.contentWindow.print(); } finally { setTimeout(() => f.remove(), 60000); } }; f.srcdoc = reportHtml();
+}
+
 // ---------- run ----------
 function errText(e) { const m = String(e && e.message || e); return m.replace(/^Error in [^:]*:\s*/, ''); }
 async function runAnalysis(after) {
@@ -209,6 +253,7 @@ async function runAnalysis(after) {
   if (ds.error) return showErr(t('err_cols'));
   if (S.layout.mode === 'long' && S.layout.factor2 != null && S.layout.factor2 === S.layout.group) return showErr(t('err_same'));
   const btn = $('run'); btn.disabled = true; btn.textContent = t('running');
+  if (S.goal === 'batch') return runBatch(ds, btn);
   try {
     const pr = S.prep || prepare(ds, { trans: S.trans, dropOut: S.dropOut && ['one', 'two', 'wide'].includes(S.goal) }), ds0 = ds, cat = S.goal === 'cat';
     const ctrlOk = ['one', 'wide'].includes(S.goal) && S.control != null && pr.ds.groups.includes(S.control) && pr.ds.groups.length > 2;
@@ -218,6 +263,31 @@ async function runAnalysis(after) {
     S.runs = (S.runs || 0) + 1; S.last = { j, ds: pr.ds, ds0, prep: pr, opts, layout: JSON.parse(JSON.stringify(S.layout)), info: S.info }; S.stale = false; renderResults(); if (after) after(); else $('results').scrollIntoView({ behavior: 'smooth' });
   } catch (e) { showErr(t('err_run') + trR(errText(e), lang)); }
   btn.disabled = S.checks.some(c => c.level === 'error'); btn.textContent = t('run');
+}
+async function runBatch(ds, btn) {
+  try {
+    const opts = { alpha: S.alpha, test: S.test, columns: ds.columns };
+    const j = await engine.runBatch(ds, opts); S.batch = { j, ds, opts, layout: JSON.parse(JSON.stringify(S.layout)), info: S.info }; S.stale = false; S.runs = (S.runs || 0) + 1;
+    renderBatch(); $('batchres').scrollIntoView({ behavior: 'smooth' });
+  } catch (e) { showErr(t('err_run') + trR(errText(e), lang)); }
+  btn.disabled = S.checks.some(c => c.level === 'error'); btn.textContent = t('run');
+}
+function renderBatch() {
+  const { j, opts } = S.batch, rows = arr(j.table); $('batchres').hidden = false; $('results').hidden = true;
+  const nSig = rows.filter(r => r.significant).length, fdr = t('fdr_note');
+  $('bheadline').textContent = t('bhead').replace('{k}', rows.length).replace('{n}', nSig);
+  $('btable').innerHTML = `<div class="tablewrap"><table class="btab"><thead><tr><th>${t('col')}</th><th>${t('chosen')}</th><th class="n">${t('p')}</th><th class="n">q (BH)</th><th>${t('high_low')}</th><th class="n">n</th><th></th></tr></thead><tbody>${rows.map(r => `<tr class="${r.significant ? 'sigrow' : ''}"><td><button type="button" class="linkbtn" data-col="${esc(r.column)}">${esc(r.column)}</button></td><td>${r.test ? esc(trR(r.test, lang)) : `<span class="note">${esc(trR(r.note, lang))}</span>`}</td><td class="n">${pTxt(r.p)}</td><td class="n">${pTxt(r.q)}</td><td>${r.highest ? esc(r.highest) + ' ▲ / ' + esc(r.lowest) + ' ▼' : '—'}</td><td class="n">${r.n}</td><td>${r.significant ? '<span class="badge">' + t('sig') + '</span>' : ''}</td></tr>`).join('')}</tbody></table></div>`;
+  $('bnote').textContent = fdr;
+  document.querySelectorAll('#btable [data-col]').forEach(b => b.onclick = () => openFromBatch(b.dataset.col));
+  $('bdl').innerHTML = ['bcsv', 'r', 'rep', 'sess'].map(k => `<button class="pill" data-dl="${k}" type="button">⬇ ${t('dl_' + k)}</button>`).join('') + `<button class="pill" data-dl="repdf" type="button">🖨 ${t('dl_repdf')}</button><button class="pill" data-dl="link" type="button">🔗 ${t('dl_link')}</button>`;
+  document.querySelectorAll('#bdl [data-dl]').forEach(b => b.onclick = () => b.dataset.dl === 'link' ? shareLink() : b.dataset.dl === 'repdf' ? printReport() : askDownload(b.dataset.dl));
+  $('brcode').textContent = rc.batchScript({ file: S.file, sheet: S.sheets[S.si].name, info: S.batch.info, layout: S.batch.layout, opts }, lang); $('copyb').textContent = t('copy');
+  popResults(); setStep(3);
+}
+function openFromBatch(name) {
+  const idx = S.info.names.indexOf(name); if (idx < 0) return;
+  S.goal = 'one'; S.layout = { mode: 'long', group: S.layout.group, value: idx, factor2: null }; if (!S.example) S.ylab = name;
+  renderForm(); renderPreview(); runAnalysis();
 }
 const arr = x => x == null ? [] : [].concat(x);
 const X = x => rc.fx(x);
@@ -277,8 +347,8 @@ function renderResults() {
   const sig = mainP != null && mainP < opts.alpha;
   $('side').innerHTML = `<div class="k">${two ? t('t_anova2') : esc(trR(r.omnibus.name, lang))}</div><div class="big">${mainP == null ? '—' : (mainP < 0.001 ? '<' + dec('0.001') : dec(mainP.toFixed(3)))}</div><div class="tl ${sig ? '' : 'warn'}">p ${sig ? '< α' : '≥ α'} (${dec(opts.alpha)})</div><div class="k">${paired ? t('n_subj') : 'n'}</div><div class="big">${paired ? r.n_subjects : ds.n}</div><div class="tl">${ds.groups.length} ${paired ? t('n_conds') : t('n_groups')}</div><div class="k">${t('posthoc')}</div><div class="tl">${esc(trR(r.posthoc_method, lang) || '—')}</div>`;
   $('lettersnote').textContent = r.control ? t('stars_note') : t('letters_note');
-  $('downloads').innerHTML = ['svg', 'png', 'r', 'rmd', 'csv'].map(k => `<button class="pill" data-dl="${k}" type="button">⬇ ${t('dl_' + k)}</button>`).join('');
-  document.querySelectorAll('[data-dl]').forEach(b => b.onclick = () => askDownload(b.dataset.dl));
+  $('downloads').innerHTML = ['svg', 'png', 'pdf', 'r', 'rmd', 'csv', 'rep', 'sess'].map(k => `<button class="pill" data-dl="${k}" type="button">⬇ ${t('dl_' + k)}</button>`).join('') + `<button class="pill" data-dl="repdf" type="button">🖨 ${t('dl_repdf')}</button><button class="pill" data-dl="link" type="button">🔗 ${t('dl_link')}</button>`;
+  document.querySelectorAll('#downloads [data-dl]').forEach(b => b.onclick = () => b.dataset.dl === 'link' ? shareLink() : b.dataset.dl === 'repdf' ? printReport() : askDownload(b.dataset.dl));
   let h = '';
   if (two) h += `<h3>${t('t_anova2')}</h3>` + tbl([{ h: t('term'), f: x => termName(x.term) }, { h: t('df'), n: 1, f: x => String(x.df) }, { h: t('ss'), n: 1, f: x => X(x.ss) }, { h: t('ms'), n: 1, f: x => X(x.ms) }, { h: t('F'), n: 1, f: x => X(x.F) }, { h: t('p'), n: 1, f: x => pTxt(x.p) }], j.anova);
   const letters = r.letters || {};
@@ -338,6 +408,12 @@ function openEditor(on) {
   if (on && S.last) renderEditor();
 }
 $('editbtn').onclick = () => openEditor(); $('edclose').onclick = () => openEditor(false);
+const PRESETS = { screen: null, nature1: { mm: 89, pt: 7 }, nature2: { mm: 183, pt: 7 }, cell1: { mm: 85, pt: 7 }, cell2: { mm: 174, pt: 7 }, pnas1: { mm: 87, pt: 8 }, pnas2: { mm: 178, pt: 8 } };
+function applyPreset(k) {
+  const st = S.style, P = PRESETS[k]; st.preset = k;
+  if (!P) { Object.assign(st, { width: 640, mm: null, font: 12, height: 420, psize: 4.2, pngScale: 3 }); return; }
+  const w = Math.round(P.mm * 96 / 25.4); Object.assign(st, { width: w, mm: P.mm, font: Math.round(P.pt * 96 / 72 * 10) / 10, height: Math.round(w * 0.72), psize: P.mm > 120 ? 3 : 2.4, pngScale: 300 / 96 });
+}
 function renderEditor() {
   if (!S.last || $('editor').hidden) return;
   const st = S.style, m = chartModel();
@@ -349,7 +425,9 @@ function renderEditor() {
     sec('sec_color', `<div class="colors">${row('e_pt', t('ed_ptcolor'), `<input type="color" id="e_pt" value="${st.ptColor}">`)}${row('e_fill', t('ed_fill'), `<input type="color" id="e_fill" value="${st.fill}">`)}</div>` + row('e_pal', t('ed_palette'), `<select id="e_pal">${Object.keys(PALS).map(k => `<option value="${k}" ${st.palette === k ? 'selected' : ''}>${t('pal_' + k)}</option>`).join('')}</select>`) + sld('e_po', t('ed_popacity'), 0.2, 1, 0.05, st.popacity)) +
     sec('sec_points', sld('e_ps', t('ed_psize'), 2, 8, 0.2, st.psize) + sld('e_h', t('ed_height'), 280, 620, 10, st.height)) +
     sec('sec_axis', `<div class="two"><input type="number" step="any" id="e_ymin" aria-label="${t('ed_ymin')}" placeholder="${t('ed_ymin')} (${t('ed_auto')})" value="${st.ymin ?? ''}"><input type="number" step="any" id="e_ymax" aria-label="${t('ed_ymax')}" placeholder="${t('ed_ymax')} (${t('ed_auto')})" value="${st.ymax ?? ''}"></div>`) +
-    sec('sec_show', `<div class="toggles"><label><input type="checkbox" id="e_grid" ${st.grid ? 'checked' : ''}> ${t('ed_grid')}</label><label><input type="checkbox" id="e_let" ${st.letters ? 'checked' : ''}> ${t('ed_letters')}</label><label><input type="checkbox" id="e_mean" ${st.mean ? 'checked' : ''}> ${t('ed_mean')}</label></div>`) +
+    sec('sec_marks', row('e_marks', t('ed_marks'), `<select id="e_marks">${['letters', 'brackets', 'none'].map(k => `<option value="${k}" ${st.marks === k ? 'selected' : ''}>${t('mk_' + k)}</option>`).join('')}</select>`)) +
+    sec('sec_journal', row('e_preset', t('ed_preset'), `<select id="e_preset">${Object.keys(PRESETS).map(k => `<option value="${k}" ${st.preset === k ? 'selected' : ''}>${t('pr_' + k)}</option>`).join('')}</select>`) + `<p class="note">${t('pr_hint')}</p>`) +
+    sec('sec_show', `<div class="toggles"><label><input type="checkbox" id="e_grid" ${st.grid ? 'checked' : ''}> ${t('ed_grid')}</label><label><input type="checkbox" id="e_mean" ${st.mean ? 'checked' : ''}> ${t('ed_mean')}</label></div>`) +
     sec('ed_groups', '<div class="glist" id="glist"></div>') +
     `<div class="erow"><button type="button" class="pill small" id="e_reset">${t('ed_reset')}</button></div><p class="note" id="ednote">${t(S.chart === 'r' ? 'ed_r' : 'ed_note')}</p>`;
   renderGroupList();
@@ -366,7 +444,7 @@ $('editbody').addEventListener('input', e => {
   else if (id === 'e_pt') st.ptColor = v; else if (id === 'e_fill') st.fill = v; else if (id === 'e_pal') st.palette = v;
   else if (id === 'e_ps') st.psize = +v; else if (id === 'e_po') st.popacity = +v; else if (id === 'e_fs') st.font = +v; else if (id === 'e_h') st.height = +v;
   else if (id === 'e_ymin') st.ymin = num(v); else if (id === 'e_ymax') st.ymax = num(v);
-  else if (id === 'e_grid') st.grid = e.target.checked; else if (id === 'e_let') st.letters = e.target.checked; else if (id === 'e_mean') st.mean = e.target.checked;
+  else if (id === 'e_grid') st.grid = e.target.checked; else if (id === 'e_marks') st.marks = v; else if (id === 'e_preset') { applyPreset(v); renderEditor(); } else if (id === 'e_mean') st.mean = e.target.checked;
   else if (e.target.classList.contains('gname')) st.names[e.target.closest('.grow').dataset.k] = v;
   else if (e.target.classList.contains('gshow')) { const k = e.target.closest('.grow').dataset.k, vis = groupKeys().filter(x => !st.hidden.includes(x)); if (!e.target.checked && vis.length <= 1) { e.target.checked = true; return; } st.hidden = e.target.checked ? st.hidden.filter(x => x !== k) : st.hidden.concat(k); }
   else return;
@@ -396,7 +474,7 @@ document.addEventListener('keydown', e => { if (e.key === 'Escape') { if (!$('dl
 
 // ---------- downloads ----------
 function save(name, data, type) { const a = document.createElement('a'); a.href = URL.createObjectURL(new Blob([data], { type })); a.download = name; document.body.appendChild(a); a.click(); a.remove(); setTimeout(() => URL.revokeObjectURL(a.href), 2000); }
-const DL = { svg: ['svg', () => `whiskers-${S.chart}`], png: ['png', () => `whiskers-${S.chart}`], r: ['R', () => 'whiskers'], rmd: ['Rmd', () => 'whiskers-analysis'], csv: ['csv', () => 'whiskers-tables'] };
+const DL = { svg: ['svg', () => `whiskers-${S.chart}`], png: ['png', () => `whiskers-${S.chart}`], r: ['R', () => 'whiskers'], rmd: ['Rmd', () => 'whiskers-analysis'], csv: ['csv', () => 'whiskers-tables'], pdf: ['pdf', () => `whiskers-${S.chart}`], sess: ['json', () => 'whiskers-session'], rep: ['html', () => 'whiskers-report'], bcsv: ['csv', () => 'whiskers-batch'] };
 let dlKind = null; S.dlNames = {};
 function cleanName(v, kind) { let n = String(v || '').replace(/[\\/:*?"<>|\u0000-\u001f]/g, '').trim().replace(/^\.+/, ''); const ext = '.' + DL[kind][0].toLowerCase(); if (n.toLowerCase().endsWith(ext)) n = n.slice(0, -ext.length).trim(); return n || DL[kind][1](); }
 function askDownload(kind) {
@@ -404,7 +482,7 @@ function askDownload(kind) {
   $('dlh').textContent = t('dl_title').replace('{what}', t('dl_' + kind));
   $('dlname').value = def(); $('dlext').textContent = '.' + ext;
   const isPng = kind === 'png'; $('dlscalewrap').hidden = !isPng;
-  if (isPng) $('dlscale').innerHTML = [1, 2, 3, 4].map(k => `<option value="${k}" ${+S.style.pngScale === k ? 'selected' : ''}>${k}×</option>`).join('');
+  if (isPng) $('dlscale').innerHTML = S.style.mm ? [300, 600].map(d => `<option value="${d / 96}" ${Math.abs(S.style.pngScale - d / 96) < 0.01 ? 'selected' : ''}>${d} dpi</option>`).join('') : [1, 2, 3, 4].map(k => `<option value="${k}" ${+S.style.pngScale === k ? 'selected' : ''}>${k}×</option>`).join('');
   $('dlmodal').hidden = false; $('dlname').focus(); $('dlname').select();
 }
 function closeDl() { $('dlmodal').hidden = true; dlKind = null; }
@@ -412,10 +490,28 @@ $('dlcancel').onclick = closeDl;
 $('dlmodal').addEventListener('mousedown', e => { if (e.target.id === 'dlmodal') closeDl(); });
 $('dlname').addEventListener('keydown', e => { if (e.key === 'Enter') { e.preventDefault(); $('dlok').click(); } });
 $('dlok').onclick = () => { if (!dlKind) return; const k = dlKind, n = cleanName($('dlname').value, k); if (k === 'png') S.style.pngScale = +$('dlscale').value; closeDl(); download(k, n); };
+const loadScript = src => new Promise((ok, no) => { if (document.querySelector(`script[data-v="${src}"]`)) return ok(); const e = document.createElement('script'); e.src = src; e.dataset.v = src; e.onload = ok; e.onerror = () => no(new Error('Could not load ' + src)); document.head.appendChild(e); });
+async function savePdf(base, svgText) {   // vector PDF: the same SVG, page sized to the chart (journal presets keep their millimetres)
+  await loadScript('vendor/jspdf.umd.min.js'); await loadScript('vendor/svg2pdf.umd.min.js');
+  const doc0 = new DOMParser().parseFromString(svgText.replace(/^<\?xml[^>]*\?>\s*/, ''), 'image/svg+xml'), el = doc0.documentElement, vb = el.getAttribute('viewBox').split(/\s+/).map(Number);
+  const wpt = S.style.mm ? S.style.mm * 72 / 25.4 : vb[2] * 0.75, hpt = wpt * vb[3] / vb[2];
+  el.setAttribute('width', vb[2]); el.setAttribute('height', vb[3]);
+  const host = document.createElement('div'); host.style.cssText = 'position:fixed;left:-9999px;top:0'; host.appendChild(document.importNode(el, true)); document.body.appendChild(host);
+  try {
+    const { jsPDF } = window.jspdf, pdf = new jsPDF({ unit: 'pt', format: [wpt, hpt], orientation: wpt >= hpt ? 'l' : 'p', compress: true });
+    await pdf.svg(host.firstChild, { x: 0, y: 0, width: wpt, height: hpt }); pdf.save(`${base}.pdf`);
+  } finally { host.remove(); }
+}
 async function download(kind, base) {
-  const { j } = S.last, st = rState0(); base = base || DL[kind][1]();
+  base = base || DL[kind][1]();
+  if (kind === 'bcsv') { const rows = [[t('col'), 'n', t('chosen'), 'statistic', 'p', 'q_BH', 'highest', 'lowest', 'significant'], ...arr(S.batch.j.table).map(r => [r.column, r.n, r.test, r.stat, r.p, r.q, r.highest, r.lowest, r.significant])]; return save(`${base}.csv`, '﻿' + rows.map(r => r.map(v => /[",\n]/.test(String(v ?? '')) ? '"' + String(v).replace(/"/g, '""') + '"' : (v ?? '')).join(',')).join('\n'), 'text/csv'); }
+  if (kind === 'sess') return save(`${base}.json`, ses.stringify(snapshot()), 'application/json');
+  if (kind === 'rep') return save(`${base}.html`, reportHtml(), 'text/html');
+  if (kind === 'r') return save(`${base}.R`, await (await fetch('r/whiskers.R')).text(), 'text/plain');
+  const { j } = S.last, st = rState0();
   const svgText = S.curSvg || j.svg;
   if (kind === 'svg') save(`${base}.svg`, svgText, 'image/svg+xml');
+  else if (kind === 'pdf') await savePdf(base, svgText);
   else if (kind === 'png') {
     const url = URL.createObjectURL(new Blob([svgText], { type: 'image/svg+xml' })), img = new Image();
     img.onload = () => { const k = +S.style.pngScale || 3, c = document.createElement('canvas'); c.width = img.width * k; c.height = img.height * k; const g = c.getContext('2d'); g.fillStyle = '#fff'; g.fillRect(0, 0, c.width, c.height); g.drawImage(img, 0, 0, c.width, c.height); c.toBlob(b => save(`${base}.png`, b, 'image/png')); URL.revokeObjectURL(url); };
@@ -442,7 +538,7 @@ drop.addEventListener('drop', e => { const f = e.dataTransfer.files[0]; if (f) l
 $('usepaste').onclick = () => { showErr(''); try { setSheets([{ name: 'Pasted', data: parseDelimited($('paste').value) }], null); } catch (e) { showErr(t('err_load') + (e.message || e)); } };
 $('example').onclick = () => { showErr(''); setSheets([{ name: t('example_name'), data: exampleData() }], null); S.example = true; S.ylab = t('example_y'); renderForm(); $('analyze').scrollIntoView({ behavior: 'smooth' }); };
 $('run').onclick = () => runAnalysis();
-$('copymethods').onclick = e => copy('methods', e.target); $('copyr').onclick = e => copy('rcode', e.target);
+$('copyb').onclick = e => copy('brcode', e.target); $('copymethods').onclick = e => copy('methods', e.target); $('copyr').onclick = e => copy('rcode', e.target);
 // tabs and tooltip
 $('charttabs').addEventListener('click', e => { const b = e.target.closest('[data-chart]'); if (b && S.last) { S.chart = b.dataset.chart; renderChartArea(); } });
 const tip = $('tip'); let hot = null;
@@ -459,5 +555,7 @@ const plotEl = $('plot');
 ['pointermove', 'pointerdown'].forEach(ev => plotEl.addEventListener(ev, e => { const el = e.target.closest && e.target.closest('[data-tip]'); if (el) showTip(el, e); else hideTip(); }));
 plotEl.addEventListener('pointerleave', hideTip);
 window.__whiskers = { S, runAnalysis };
+$('sessfile').onchange = async e => { const f = e.target.files[0]; if (f) { try { showErr(''); await restore(ses.parse(await f.text())); } catch (err) { showErr(t('sess_bad')); } } e.target.value = ''; };
 initFx();
 applyLang(); bootR();
+if (location.hash.startsWith('#s=')) ses.unpack(location.hash.slice(3)).then(o => restore(o)).catch(() => showErr(t('sess_bad')));

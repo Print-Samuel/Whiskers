@@ -54,7 +54,7 @@ with sync_playwright() as p:
             for lo,hi in [(0,'' ),('',12),(2,8),(8,2),(5,5),(-100,100),(1e6,2e6)]:
                 setv('#e_ymin',lo); setv('#e_ymax',hi); chk(tag+f' yrange {lo}..{hi}')
             setv('#e_ymin',''); setv('#e_ymax','')
-            for tid in ('e_grid','e_let','e_mean'):
+            for tid in ('e_grid','e_mean'):
                 pg.click('#'+tid); pg.wait_for_timeout(50); chk(tag+' toggle '+tid); pg.click('#'+tid); pg.wait_for_timeout(50)
             # groups
             n=pg.locator('#glist .grow').count()

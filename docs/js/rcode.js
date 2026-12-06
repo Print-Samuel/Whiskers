@@ -42,6 +42,11 @@ export function analysisCode(st) {
   if (kind === 'two') return `res <- anova_two_way(long, "value", "group", "factor2", alpha = ${opts.alpha})\nres$table   # ANOVA table\nres$cells$letters\n${note}plot_groups(res$data, "y", "g", res$cells, file = "whiskers.svg", ylab = ${q(ylab)}${extra2}${extra})`;
   return `res <- compare_groups(long, "value", "group", alpha = ${opts.alpha}, test = ${q(opts.test)}${opts.control ? `, control = ${q(opts.control)}` : ''})\nres$describe\nres$assumptions\nres$omnibus\nres$pairs\nres$letters\n${note}plot_groups(long, "value", "group", res, file = "whiskers.svg", ylab = ${q(ylab)}${extra2}${extra})`;
 }
+export function batchScript(st, lang = 'en') {
+  const { file, sheet, info, layout, opts } = st;
+  const read = file && /\.xlsx$/i.test(file) ? `datos <- readxl::read_excel(${q(file)}, sheet = ${q(sheet)}, skip = ${info.headerRow})` : `datos <- read.csv(${q(file || 'datos.csv')})  ${pick(lang, '# adjust sep/dec if needed', '# ajusta sep/dec si hace falta', '# ajusta sep/dec si cal')}`;
+  return `source("whiskers.R")\n\n${read}\ncols <- ${arr(layout.cols.map(j => info.names[j]))}\n\nres <- batch_compare(datos, ${q(info.names[layout.group])}, cols, alpha = ${opts.alpha}, test = ${q(opts.test)})\nres   # one row per column; q = Benjamini-Hochberg adjusted p-value\n`;
+}
 export function script(st, lang = 'en') { return `source("whiskers.R")\n\n${loadCode(st, lang)}\n\n${analysisCode(st)}\n`; }
 export function rmd(st, lang = 'en') {
   const H = pick(lang, ['Data', 'Analysis', 'Figure', 'Methods'], ['Datos', 'Análisis', 'Figura', 'Métodos'], ['Dades', 'Anàlisi', 'Figura', 'Mètodes']), title = pick(lang, 'Whiskers analysis', 'Análisis con Whiskers', 'Anàlisi amb Whiskers');

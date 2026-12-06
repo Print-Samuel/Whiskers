@@ -53,7 +53,7 @@
 
   <h2 data-i="s1"></h2>
   <div id="drop" class="drop" tabindex="0">
-    <p><span data-i="drop"></span> <label class="link"><span data-i="browse"></span><input id="file" type="file" accept=".xlsx,.csv,.tsv,.txt" hidden></label></p>
+    <p><span data-i="drop"></span> <label class="link"><span data-i="browse"></span><input id="file" type="file" accept=".xlsx,.csv,.tsv,.txt,.json" hidden></label> · <label class="link"><span data-i="open_sess"></span><input id="sessfile" type="file" accept=".json,application/json" hidden></label></p>
     <details><summary data-i="or_paste"></summary>
       <textarea id="paste" rows="5" spellcheck="false" aria-label="Paste"></textarea>
       <button id="usepaste" class="pill small" type="button" data-i="use_paste"></button>
@@ -72,6 +72,15 @@
     <div class="alert warn" id="dropped" hidden></div>
     <p class="ready" id="ready" hidden></p>
     <div class="row"><button id="run" class="pill primary" type="button" data-i="run"></button></div>
+  </div>
+
+  <div id="batchres" hidden>
+    <h2 data-i="s3"></h2>
+    <p class="headline" id="bheadline"></p>
+    <div id="btable"></div>
+    <p class="note" id="bnote"></p>
+    <div class="row dl" id="bdl"></div>
+    <h3 data-i="rcode_h"></h3><pre class="code" id="brcode"></pre><button class="pill small" id="copyb" type="button"></button>
   </div>
 
   <div id="results" hidden>

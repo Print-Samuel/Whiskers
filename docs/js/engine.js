@@ -22,6 +22,12 @@ async function bindVec(name, kind, arr) {
   const obj = await new O(arr);
   await webR.objs.globalEnv.bind(name, obj);
 }
+export async function runBatch(ds, opts) {
+  await start();
+  const n = ds.group.length; await bindVec('wh_g', 'chr', ds.group.map(String)); await bindVec('wh_v', 'num', ds.matrix.flat()); await bindVec('wh_cols', 'chr', ds.columns); await bindVec('wh_n', 'num', [n]);
+  await bindVec('wh_alpha', 'num', [opts.alpha]); await bindVec('wh_test', 'chr', [opts.test]);
+  return JSON.parse(await webR.evalRString('wh_run_batch(wh_g, wh_v, wh_n, wh_cols, wh_alpha, wh_test)'));
+}
 export async function run(ds, opts) {
   await start();
   if (ds.outcome) {   // categorical outcome: counts per group

@@ -169,3 +169,20 @@ compare_categorical <- function(group, outcome, weight = NULL, alpha = 0.05) {
        letters = lett, order = lv, alpha = alpha, notes = notes, posthoc_method = "Fisher's exact tests, Holm-adjusted", categorical = TRUE, n = N,
        counts = as.data.frame.matrix(tab))
 }
+
+# ---- Many measurements at once: the same comparison for every numeric column, with Benjamini-Hochberg q-values ------
+batch_compare <- function(data, group, cols, alpha = 0.05, test = "auto") {
+  out <- lapply(cols, function(cc) {
+    d <- data.frame(g = as.character(data[[group]]), v = suppressWarnings(as.numeric(data[[cc]])), stringsAsFactors = FALSE)
+    d <- d[!is.na(d$v) & !is.na(d$g) & nzchar(d$g), , drop = FALSE]
+    r <- tryCatch(compare_groups(d, "v", "g", alpha, test), error = function(e) conditionMessage(e))
+    if (is.character(r)) return(data.frame(column = cc, n = nrow(d), test = NA_character_, stat = NA_real_, p = NA_real_, note = r, stringsAsFactors = FALSE))
+    top <- r$describe$group[which.max(r$describe$mean)]; low <- r$describe$group[which.min(r$describe$mean)]
+    data.frame(column = cc, n = nrow(d), test = r$omnibus$name, stat = if (is.null(r$omnibus$stat)) NA_real_ else r$omnibus$stat, p = r$omnibus$p, highest = top, lowest = low, note = "", stringsAsFactors = FALSE)
+  })
+  cols_all <- unique(unlist(lapply(out, names)))
+  out <- lapply(out, function(d) { for (m in setdiff(cols_all, names(d))) d[[m]] <- NA_character_; d[cols_all] })
+  res <- do.call(rbind, out)
+  res$q <- p.adjust(res$p, "BH"); res$significant <- !is.na(res$q) & res$q < alpha
+  res[order(res$p, na.last = TRUE), , drop = FALSE]
+}

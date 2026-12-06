@@ -102,6 +102,17 @@ export function buildDataset(info, layout) {
   const first = info.headerRow + 2; // spreadsheet row number of the first body row (1-based)
   const note = (r, col, text, why) => { if (out.dropped.length < 50) out.dropped.push({ row: first + r, col: info.names[col], text, why }); out.droppedTotal = (out.droppedTotal || 0) + 1; };
   const addGroup = g => { if (!out.groups.includes(g)) out.groups.push(g); };
+  if (layout.mode === 'batch') {
+    if (layout.group == null || !layout.cols || layout.cols.length < 2) throw new Error('NEED_TWO_COLUMNS');
+    if (layout.cols.includes(layout.group)) throw new Error('SAME_COLUMN');
+    out.columns = layout.cols.map(j => info.names[j]); out.matrix = layout.cols.map(() => []);
+    info.body.forEach((r, i) => {
+      const g = cellText(r[layout.group]); if (g === '') { note(i, layout.group, '', 'no-group'); return; }
+      out.group.push(g); out.row.push(first + i); addGroup(g);
+      layout.cols.forEach((j, c) => { const x = toNumber(r[j]); out.matrix[c].push(x === null || Number.isNaN(x) ? NaN : x); if (x !== null && Number.isNaN(x)) note(i, j, cellText(r[j]), 'not-a-number'); });
+    });
+    out.n = out.group.length; out.droppedTotal = out.droppedTotal || 0; return out;
+  }
   if (layout.mode === 'cat') {
     if (layout.group == null || layout.outcome == null) throw new Error('NEED_COLUMNS');
     if (layout.group === layout.outcome || layout.group === layout.count || layout.outcome === layout.count) throw new Error('SAME_COLUMN');

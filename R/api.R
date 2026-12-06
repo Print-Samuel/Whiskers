@@ -45,3 +45,11 @@ wh_run_cat <- function(g, o, w = NULL, alpha = 0.05, xlab = "Group") {
   out <- list(kind = "cat", res = r, notes = r$notes, svg = wh_svg_read(file), r_version = R.version.string)
   wh_json(out)
 }
+
+# One test per numeric column (same groups). v = all columns' values concatenated, n = rows per column.
+wh_run_batch <- function(g, v, n, cols, alpha = 0.05, test = "auto") {
+  M <- matrix(v, nrow = n); d <- data.frame(g = g, stringsAsFactors = FALSE)
+  for (i in seq_along(cols)) d[[cols[i]]] <- M[, i]
+  res <- batch_compare(d, "g", cols, alpha, test)
+  wh_json(list(kind = "batch", table = res, r_version = R.version.string))
+}

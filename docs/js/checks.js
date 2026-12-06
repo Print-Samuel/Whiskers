@@ -8,6 +8,20 @@ export function validate(info, layout, ds, lang) {
   if (info.names.length && (generic >= info.names.length / 2 || numericHead >= info.names.length / 2)) add('warn', L('The header row looks like data (numbers or empty names). Check “Header row”.', 'La fila de cabecera parece contener datos (números o nombres vacíos). Revisa «Fila de cabecera».'));
   if (nRows < 4) add('error', L('The table has fewer than 4 data rows: there is nothing to compare.', 'La tabla tiene menos de 4 filas de datos: no hay nada que comparar.'));
 
+  if (layout.mode === 'batch') {
+    const cols = layout.cols || [];
+    if (cols.length < 2) add('error', L('Tick at least two measurement columns.', 'Marca al menos dos columnas de medidas.', 'Marca almenys dues columnes de mesures.'));
+    if (cols.includes(layout.group)) add('error', L('The group column cannot also be a measurement column.', 'La columna de grupos no puede ser también de medidas.', 'La columna de grups no pot ser també de mesures.'));
+    cols.forEach(j => { if (col(j).id) add('warn', L(`${q(name(j))} looks like a replicate number, not a measurement.`, `${q(name(j))} parece el número de réplica, no una medida.`, `${q(name(j))} pareix el número de rèplica, no una mesura.`)); });
+    if (cols.length > 60) add('warn', L(`${cols.length} columns will take a while; the first run may need a minute.`, `${cols.length} columnas tardarán un rato; la primera vez puede llevar un minuto.`, `${cols.length} columnes tardaran una estona; la primera vegada pot portar un minut.`));
+    if (ds && !ds.error && ds.group && ds.group.length) {
+      const cnt = {}; ds.group.forEach(x => cnt[x] = (cnt[x] || 0) + 1); const ks = Object.keys(cnt);
+      if (ks.length < 2) add('error', L('There is only 1 group, so there is nothing to compare.', 'Solo hay 1 grupo, así que no hay nada que comparar.', 'Només hi ha 1 grup, així que no hi ha res a comparar.'));
+      else if (Math.min(...Object.values(cnt)) < 2) add('error', L('Every group needs at least 2 rows.', 'Cada grupo necesita al menos 2 filas.', 'Cada grup necessita almenys 2 files.'));
+      else if (ks.length === ds.group.length) add('error', L('Every row is its own group. The group column should repeat.', 'Cada fila es su propio grupo. La columna de grupos debe repetirse.', 'Cada fila és el seu propi grup. La columna de grups ha de repetir-se.'));
+    } else if (ds && ds.error && !out.some(x => x.level === 'error')) add('error', L('Choose the group column and at least two measurement columns.', 'Elige la columna de grupos y al menos dos de medidas.', 'Tria la columna de grups i almenys dues de mesures.'));
+    return out;
+  }
   if (layout.mode === 'cat') {
     const g = layout.group, o = layout.outcome, c = layout.count;
     if (g === o) add('error', L('Group column and outcome column are the same. Choose different columns.', 'La columna de grupos y la de resultados son la misma. Elige columnas distintas.', 'La columna de grups i la de resultats són la mateixa. Tria columnes diferents.'));
