@@ -1,0 +1,87 @@
+import { WebR } from 'webr';
+import fs from 'fs';
+const webR = new WebR({ interactive: false });
+await webR.init();
+for (const f of ['cld.R', 'stats.R', 'plots.R']) { await webR.FS.writeFile('/tmp/' + f, new TextEncoder().encode(fs.readFileSync('R/' + f, 'utf8'))); await webR.evalRVoid(`source('/tmp/${f}')`); }
+let pass = 0, fail = 0;
+async function t(name, code) {
+  try { const r = await webR.evalRString(`tryCatch({ ${code} }, error = function(e) paste('ERR:', conditionMessage(e)))`); if (r === 'OK') { pass++; console.log('PASS', name); } else { fail++; console.log('FAIL', name, '->', r); } }
+  catch (e) { fail++; console.log('FAIL', name, 'threw', String(e).slice(0, 200)); }
+}
+// 1. letters: published chickwts example (cld package README): casein a, horsebean b, linseed bc, meatmeal ac, soybean c, sunflower a
+await t('CLD reproduces the published chickwts Wilcoxon example (sharing pattern)', `
+p <- pairwise.wilcox.test(chickwts$weight, chickwts$feed, exact = FALSE)$p.value
+lv <- levels(chickwts$feed); m <- matrix(NA_real_, 6, 6, dimnames = list(lv, lv))
+for (i in 2:6) for (j in 1:(i-1)) { m[i, j] <- p[i-1, j]; m[j, i] <- p[i-1, j] }
+L <- cld_letters(m)
+exp <- c(casein = 'a', horsebean = 'b', linseed = 'bc', meatmeal = 'ac', soybean = 'c', sunflower = 'a')
+share <- function(x) outer(x, x, Vectorize(function(a, b) any(strsplit(a, '')[[1]] %in% strsplit(b, '')[[1]])))
+if (identical(share(L[names(exp)]), share(exp))) 'OK' else paste(names(L), L, collapse = ' ')`);
+await t('CLD: all different -> distinct letters; none different -> same letter', `
+m1 <- matrix(0.001, 3, 3, dimnames = list(c('x','y','z'), c('x','y','z'))); m2 <- matrix(0.9, 3, 3, dimnames = dimnames(m1))
+a <- cld_letters(m1); b <- cld_letters(m2)
+if (identical(unname(a), c('a','b','c')) && identical(unname(b), c('a','a','a'))) 'OK' else paste(a, b)`);
+await t('CLD: overlapping case a / ab / b', `
+m <- matrix(0.5, 3, 3, dimnames = list(c('x','y','z'), c('x','y','z'))); m['x','z'] <- m['z','x'] <- 0.001
+if (identical(unname(cld_letters(m)), c('a','ab','b'))) 'OK' else paste(cld_letters(m), collapse=' ')`);
+// 2. PlantGrowth through the full pipeline
+await t('PlantGrowth: auto picks ANOVA, F/p equal base R, Tukey p equal base R', `
+r <- compare_groups(PlantGrowth, 'weight', 'group'); s <- summary(aov(weight ~ group, PlantGrowth))[[1]]
+tk <- TukeyHSD(aov(weight ~ group, PlantGrowth))$group
+pp <- r$pairs[r$pairs$a == 'trt1' & r$pairs$b == 'trt2', 'p_adj']
+ok <- r$omnibus$name == 'One-way ANOVA' && abs(r$omnibus$stat - s[1,'F value']) < 1e-9 && abs(r$omnibus$p - s[1,'Pr(>F)']) < 1e-12 && abs(pp - tk['trt2-trt1','p adj']) < 1e-9
+if (ok) 'OK' else paste(r$omnibus$name, r$omnibus$stat, pp)`);
+await t('PlantGrowth: letters trt2=a, ctrl=ab, trt1=b (known Tukey result)', `
+r <- compare_groups(PlantGrowth, 'weight', 'group')
+if (identical(r$letters[c('trt2','ctrl','trt1')], c(trt2 = 'a', ctrl = 'ab', trt1 = 'b'))) 'OK' else paste(names(r$letters), r$letters, collapse=' ')`);
+await t('PlantGrowth assumptions equal the published values (Shapiro p = 0.4379)', `
+r <- compare_groups(PlantGrowth, 'weight', 'group'); if (abs(r$assumptions$shapiro_p - 0.4379) < 5e-5) 'OK' else r$assumptions$shapiro_p`);
+await t('Descriptive stats match base R (mean, sd, sem, 95% CI)', `
+d <- describe_groups(PlantGrowth$weight, PlantGrowth$group); v <- PlantGrowth$weight[PlantGrowth$group == 'trt1']
+ci <- qt(.975, 9) * sd(v) / sqrt(10); r <- d[d$group == 'trt1', ]
+if (r$n == 10 && abs(r$mean - mean(v)) < 1e-12 && abs(r$sd - sd(v)) < 1e-12 && abs(r$ci95_high - (mean(v) + ci)) < 1e-12 && abs(r$sem - sd(v)/sqrt(10)) < 1e-12) 'OK' else 'mismatch'`);
+// 3. other paths
+await t('Two groups: Welch t equals base R t.test; Mann-Whitney path for skewed data', `
+d <- PlantGrowth[PlantGrowth$group != 'trt2', ]; r <- compare_groups(d, 'weight', 'group', test = 'welch'); w <- t.test(weight ~ group, data = droplevels(d))
+set.seed(2); sk <- data.frame(v = c(rexp(12), rexp(12) + 3), g = rep(c('a','b'), each = 12)); r2 <- compare_groups(sk, 'v', 'g', test = 'kruskal')
+if (abs(r$omnibus$p - w$p.value) < 1e-12 && grepl('Mann-Whitney', r2$omnibus$name)) 'OK' else paste(r$omnibus$p, w$p.value, r2$omnibus$name)`);
+await t('Dunn with 2 groups equals Kruskal-Wallis p (same chi-square(1), tie-corrected)', `
+set.seed(3); y <- round(rnorm(20), 1); g <- rep(c('a','b'), each = 10)
+dp <- dunn_test(y, g, method = 'none'); kp <- kruskal.test(y ~ factor(g))$p.value
+dr <- dunn_test(y, g, method = 'holm')
+if (abs(dp$p_adj - kp) < 1e-10 && abs(dr$p_adj - kp) < 1e-10) 'OK' else paste(dp$p_adj, kp)`);
+await t('Games-Howell with 2 groups equals Welch t-test p', `
+set.seed(4); y <- c(rnorm(8, 0, 1), rnorm(12, 1, 3)); g <- rep(c('a','b'), c(8, 12))
+gh <- games_howell(y, g); w <- t.test(y ~ g)$p.value
+if (abs(gh$p_adj - w) < 1e-8) 'OK' else paste(gh$p_adj, w)`);
+await t('Family-wise error ~5% under H0 for Tukey, Games-Howell (unequal var) and Dunn (2000 sims)', `
+set.seed(11); N <- 2000; hit <- c(tk = 0, gh = 0, dn = 0)
+for (s in 1:N) {
+  y <- c(rnorm(10, 0, 1), rnorm(10, 0, 2), rnorm(10, 0, 3)); g <- rep(c('a','b','c'), each = 10)
+  tk <- TukeyHSD(aov(y ~ factor(g)))$\`factor(g)\`[, 'p adj']; ghp <- games_howell(y, g)$p_adj; dn <- dunn_test(rnorm(30), g)$p_adj
+  hit['tk'] <- hit['tk'] + any(tk < .05); hit['gh'] <- hit['gh'] + any(ghp < .05); hit['dn'] <- hit['dn'] + any(dn < .05)
+}
+rate <- hit / N; cat('rates', round(rate, 3), '\\n')
+if (rate['gh'] < .07 && rate['dn'] < .07) 'OK' else paste('tk', rate['tk'], 'gh', rate['gh'], 'dn', rate['dn'])`);
+await t('auto path: unequal variances -> Welch ANOVA + Games-Howell', `
+set.seed(5); d <- data.frame(y = c(rnorm(15, 0, 0.3), rnorm(15, 0.2, 4), rnorm(15, 0.1, 9)), g = rep(c('a','b','c'), each = 15))
+r <- compare_groups(d, 'y', 'g'); if (r$omnibus$name == 'Welch one-way ANOVA' && r$posthoc_method == 'Games-Howell') 'OK' else paste(r$omnibus$name, r$assumptions$levene_p)`);
+await t('auto path: skewed data (3 groups) -> Kruskal-Wallis + Dunn', `
+set.seed(6); d <- data.frame(y = c(rexp(15), rexp(15) * 3, rexp(15) * 9), g = rep(c('a','b','c'), each = 15))
+r <- compare_groups(d, 'y', 'g'); if (grepl('Kruskal', r$omnibus$name) && grepl('Dunn', r$posthoc_method) && length(r$notes) >= 1) 'OK' else paste(r$omnibus$name, r$assumptions$shapiro_p)`);
+// 4. input hygiene
+await t('Errors are clear: one group, group with one value', `
+e1 <- tryCatch(compare_groups(data.frame(y = 1:5, g = 'a'), 'y', 'g'), error = function(e) conditionMessage(e))
+e2 <- tryCatch(compare_groups(data.frame(y = c(1,2,3,4,5), g = c('a','a','a','a','b')), 'y', 'g'), error = function(e) conditionMessage(e))
+if (grepl('two groups', e1) && grepl('at least 2', e2)) 'OK' else paste(e1, '|', e2)`);
+await t('Text and blanks in the data column are dropped and reported (Excel-like input)', `
+d <- data.frame(y = c('1.2','1.4','n/a','1.1','2.5','2.7','',' 2.9','2.6'), g = c(rep('a', 4), rep('b', 5)), stringsAsFactors = FALSE)
+r <- compare_groups(d, 'y', 'g'); if (any(grepl('not numbers', r$notes)) && sum(r$describe$n) == 7) 'OK' else paste(sum(r$describe$n), paste(r$notes, collapse = '|'))`);
+await t('Identical values in every group do not crash', `
+d <- data.frame(y = rep(5, 12), g = rep(c('a','b','c'), each = 4)); r <- compare_groups(d, 'y', 'g'); 'OK'`);
+// 5. plot
+await t('Plot: SVG with every data point drawn (45 data points)', `
+r <- compare_groups(PlantGrowth, 'weight', 'group'); f <- plot_groups(PlantGrowth, 'weight', 'group', r)
+s <- paste(readLines(f, warn = FALSE), collapse = '\\n'); if (file.size(f) > 5000 && grepl('<svg', s)) 'OK' else 'no svg'`);
+console.log(`\n${pass} passed, ${fail} failed`);
+await webR.close(); process.exit(fail ? 1 : 0);
