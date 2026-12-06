@@ -32,9 +32,9 @@
     <div class="heroviz" id="heroviz"></div>
   </div>
   <div class="stats">
-    <div data-reveal><b>0</b><span data-i="stat1"></span></div>
-    <div data-reveal><b>R 4.6</b><span data-i="stat2"></span></div>
-    <div data-reveal><b>SVG · PNG · R</b><span data-i="stat3"></span></div>
+    <div data-reveal><b>4</b><span data-i="stat1"></span></div>
+    <div data-reveal><b>9</b><span data-i="stat2"></span></div>
+    <div data-reveal><b>R 4.6</b><span data-i="stat3"></span></div>
   </div>
 </section>
 <section class="checks">
@@ -67,6 +67,7 @@
     <div id="form"></div>
     <h4 class="prevh" data-i="preview_h"></h4>
     <div class="preview" id="preview"></div>
+    <div class="next" id="next"><h3 data-i="next_h"></h3><p class="note" data-i="next_s"></p><div class="nextgrid" id="nextgrid"></div></div>
     <div id="checks" class="checkslist" hidden></div>
     <div class="alert warn" id="dropped" hidden></div>
     <p class="ready" id="ready" hidden></p>
@@ -76,11 +77,14 @@
   <div id="results" hidden>
     <h2 data-i="s3"></h2>
     <div class="cards four" id="fourchecks"></div>
-    <details class="editor" id="editor"><summary><span>✎</span> <b data-i="ed_h"></b></summary><div id="editbody"></div></details>
-    <div class="chartbar"><div class="tabs" id="charttabs" role="tablist"></div><div class="opts" id="chartopts"></div></div>
-    <div class="resultcard">
+    <div class="chartbar"><div class="tabs" id="charttabs" role="tablist"></div><div class="opts" id="chartopts"></div><div class="barbtns"><button type="button" class="pill small" id="editbtn" aria-expanded="false">✎ <span data-i="ed_h"></span></button><button type="button" class="pill small" id="fsbtn">⛶ <span data-i="fs_btn"></span></button></div></div>
+    <div class="stage" id="stage">
+    <div class="resultcard" id="resultcard">
+      <div class="fsbar"><button type="button" class="pill small" id="zout" aria-label="−">−</button><span id="zlabel">100%</span><button type="button" class="pill small" id="zin" aria-label="+">+</button><button type="button" class="pill small" id="zfit" data-i="fs_fit"></button><button type="button" class="pill small primary" id="fsclose">✕ <span data-i="fs_close"></span></button></div>
       <div class="plot" id="plot"></div>
       <div class="side" id="side"></div>
+    </div>
+    <aside class="editor" id="editor" hidden aria-label="Edit chart"><div class="edhead"><b data-i="ed_h"></b><button type="button" id="edclose" class="x" aria-label="Close">✕</button></div><div id="editbody"></div></aside>
     </div>
     <p class="charthelp" id="charthelp"></p>
     <p class="note" id="lettersnote"></p>
@@ -90,7 +94,6 @@
       <div class="xgrid" id="xgrid"></div>
     </div>
     <div class="row dl" id="downloads"></div>
-    <div class="next" id="next"><h3 data-i="next_h"></h3><div class="nextgrid" id="nextgrid"></div></div>
     <div id="tables"></div>
     <div id="notes"></div>
     <h3 data-i="methods_h"></h3><div class="mono" id="methods"></div><button class="pill small" id="copymethods" type="button"></button>
@@ -110,5 +113,6 @@
 <div id="tip" class="tip" role="tooltip" hidden></div>
 <script src="read-excel-file.min.js"></script>
 <script type="module" src="js/app.js"></script>
+<div class="modal" id="dlmodal" hidden><div class="mbox" role="dialog" aria-modal="true" aria-labelledby="dlh"><h3 id="dlh"></h3><label class="mf"><span data-i="dl_name"></span><div class="nm"><input type="text" id="dlname" autocomplete="off" spellcheck="false"><em id="dlext"></em></div></label><label class="mf" id="dlscalewrap"><span data-i="ed_png"></span><select id="dlscale"></select></label><div class="mrow"><button type="button" class="pill" id="dlcancel" data-i="dl_cancel"></button><button type="button" class="pill primary" id="dlok" data-i="dl_go"></button></div></div></div>
 </body>
 </html>

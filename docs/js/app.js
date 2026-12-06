@@ -133,6 +133,7 @@ function renderForm() {
 function dataset() { try { return buildDataset(S.info, S.layout); } catch (e) { return { error: e.message }; } }
 function roleOf(j) { const L = S.layout; if (L.mode === 'wide') return (L.cols || []).includes(j) ? 'col' : ''; return j === L.group ? 'group' : j === L.value ? 'value' : j === L.factor2 ? 'f2' : ''; }
 function renderPreview() {
+  S.stale = true; renderNext();
   const nc = Math.min(12, S.info.names.length), roleTag = r => r ? `<em>${t('role_' + (r === 'col' ? 'group' : r))}</em>` : '';
   $('preview').innerHTML = `<div class="tablewrap"><table class="ptable"><thead><tr>${S.info.names.slice(0, nc).map((n, j) => `<th class="r-${roleOf(j)}">${esc(n)}${roleTag(roleOf(j))}</th>`).join('')}</tr></thead><tbody>${S.info.body.slice(0, 6).map(r => `<tr>${Array.from({ length: nc }, (_, j) => `<td class="r-${roleOf(j)}">${esc(r[j] instanceof Date ? r[j].toISOString().slice(0, 10) : r[j])}</td>`).join('')}</tr>`).join('')}</tbody></table></div><p class="note">${S.info.nRows} ${t('rows')}${S.info.names.length > nc ? ' · ' + (S.info.names.length - nc) + ' +' : ''}</p>`;
   const ds = dataset(), d = $('dropped');
@@ -153,7 +154,8 @@ function renderChecks(ds) {
 
 // ---------- run ----------
 function errText(e) { const m = String(e && e.message || e); return m.replace(/^Error in [^:]*:\s*/, ''); }
-async function runAnalysis() {
+async function runAnalysis(after) {
+  if (typeof after !== 'function') after = null;
   showErr(''); const ds = dataset();
   if (S.checks.some(c => c.level === 'error')) return;
   if (ds.error) return showErr(t('err_cols'));
@@ -162,7 +164,8 @@ async function runAnalysis() {
   try {
     const opts = { alpha: S.alpha, test: S.test, ylab: S.ylab, xlab: ds.factor2 ? t('x_two') : (S.layout.mode === 'long' ? S.info.names[S.layout.group] : t('g')) };
     const j = await engine.run(ds, opts);
-    S.last = { j, ds, opts }; renderResults(); $('results').scrollIntoView({ behavior: 'smooth' });
+    S.style.order = null; S.style.names = {}; S.style.hidden = [];
+    S.last = { j, ds, opts }; S.stale = false; renderResults(); if (after) after(); else $('results').scrollIntoView({ behavior: 'smooth' });
   } catch (e) { showErr(t('err_run') + trR(errText(e), lang)); }
   btn.disabled = S.checks.some(c => c.level === 'error'); btn.textContent = t('run');
 }
@@ -192,6 +195,7 @@ function renderChartArea() {
   if ($('o_err')) $('o_err').onchange = e => { S.error = e.target.value; renderChartArea(); };
   $('charthelp').textContent = t('help_' + S.chart) + ' ' + t('chart_hint');
   S.curSvg = S.chart === 'r' ? j.svg : drawChart(S.chart, chartModel(), { lang, points: S.points, error: S.error, alpha: opts.alpha, style: S.style });
+  if ($('resultcard').classList.contains('full')) updateAr();
   const en = $('ednote'); if (en) en.textContent = S.chart === 'r' ? t('ed_r') : t('ed_note');
   $('plot').innerHTML = S.curSvg.replace(/^<\?xml[^>]*\?>\s*/, '');
   const sv = $('plot').querySelector('svg'); if (sv) sv.classList.add('draw');
@@ -216,7 +220,7 @@ function renderResults() {
   $('side').innerHTML = `<div class="k">${two ? t('t_anova2') : esc(trR(r.omnibus.name, lang))}</div><div class="big">${mainP == null ? '—' : (mainP < 0.001 ? '<' + dec('0.001') : dec(mainP.toFixed(3)))}</div><div class="tl ${sig ? '' : 'warn'}">p ${sig ? '< α' : '≥ α'} (${dec(opts.alpha)})</div><div class="k">n</div><div class="big">${ds.n}</div><div class="tl">${ds.groups.length} ${t('n_groups')}</div><div class="k">${t('posthoc')}</div><div class="tl">${esc(trR(r.posthoc_method, lang) || '—')}</div>`;
   $('lettersnote').textContent = t('letters_note');
   $('downloads').innerHTML = ['svg', 'png', 'r', 'rmd', 'csv'].map(k => `<button class="pill" data-dl="${k}" type="button">⬇ ${t('dl_' + k)}</button>`).join('');
-  document.querySelectorAll('[data-dl]').forEach(b => b.onclick = () => download(b.dataset.dl));
+  document.querySelectorAll('[data-dl]').forEach(b => b.onclick = () => askDownload(b.dataset.dl));
   let h = '';
   if (two) h += `<h3>${t('t_anova2')}</h3>` + tbl([{ h: t('term'), f: x => termName(x.term) }, { h: t('df'), n: 1, f: x => String(x.df) }, { h: t('ss'), n: 1, f: x => X(x.ss) }, { h: t('ms'), n: 1, f: x => X(x.ms) }, { h: t('F'), n: 1, f: x => X(x.F) }, { h: t('p'), n: 1, f: x => pTxt(x.p) }], j.anova);
   const letters = r.letters || {};
@@ -224,7 +228,7 @@ function renderResults() {
   const pairs = arr(r.pairs); if (pairs.length) h += `<h3>${t('t_pairs')}</h3>` + tbl([{ h: t('a'), f: x => x.a }, { h: t('b'), f: x => x.b }, { h: t('diff'), n: 1, f: x => X(x.diff) }, { h: t('padj'), n: 1, f: x => pTxt(x.p_adj) }], pairs);
   $('tables').innerHTML = h;
   const notes = arr(j.notes); $('notes').innerHTML = notes.length ? `<div class="alert warn"><b>${t('notes_h')}</b><ul>${notes.map(n => `<li>${esc(trR(n, lang))}</li>`).join('')}</ul></div>` : '';
-  renderEditor(); renderNext(); setStep(3);
+  renderEditor(); setStep(3);
   const idLike = S.layout.mode === 'long' && !!(S.info.cols[S.layout.value] || {}).id;
   const ex = explain(j, ds, opts, lang, { valueName: S.layout.mode === 'long' ? S.info.names[S.layout.value] : t('y_default'), termName, tr: x => trR(x, lang), idLike });
   $('headline').textContent = ex.headline;
@@ -243,55 +247,61 @@ function rState0() {
 function setStep(n) { document.querySelectorAll('#stepper li').forEach(li => { const k = +li.dataset.s; li.classList.toggle('on', k === n); li.classList.toggle('done', k < n); }); }
 document.querySelectorAll('#stepper li').forEach(li => li.onclick = () => { const k = +li.dataset.s; const target = k === 1 ? $('drop') : k === 2 ? $('config') : $('results'); if (target && !target.hidden) target.scrollIntoView({ behavior: 'smooth' }); });
 
-// ---------- guided "what next" ----------
+// ---------- guided "what do you want to do" (right after the table) ----------
 function renderNext() {
-  const av = availableCharts(), items = [['see', 'chart:box'], ['bars', 'chart:bar'], ['shape', 'chart:violin'], ['norm', 'chart:qq']];
-  if (av.includes('heatmap')) items.push(['pairs', 'chart:heatmap']);
-  if (av.includes('interaction')) items.push(['inter', 'chart:interaction']);
-  items.push(['edit', 'edit'], ['methods', 'go:methods'], ['r', 'go:rcode'], ['other', 'go:config']);
+  const items = [['see', 'chart:box'], ['bars', 'chart:bar'], ['shape', 'chart:violin'], ['norm', 'chart:qq'], ['pairs', 'chart:heatmap']];
+  if (S.goal === 'two') items.push(['inter', 'chart:interaction']);
+  items.push(['edit', 'edit'], ['methods', 'go:methods'], ['r', 'go:rcode']);
   $('nextgrid').innerHTML = items.map(([k, act]) => `<button type="button" class="nx" data-act="${act}"><small>${t('n_if')}</small><b>${esc(t('n_' + k))}</b><span>→ ${esc(t('n_do_' + k))}</span></button>`).join('');
 }
-$('nextgrid').addEventListener('click', e => {
-  const b = e.target.closest('.nx'); if (!b || !S.last) return; const [kind, v] = b.dataset.act.split(':');
-  if (kind === 'chart') { S.chart = v; renderChartArea(); $('charttabs').scrollIntoView({ behavior: 'smooth', block: 'center' }); }
-  else if (kind === 'edit') { $('editor').open = true; $('editor').scrollIntoView({ behavior: 'smooth', block: 'center' }); }
+function goAct(act) {
+  const [kind, v] = act.split(':');
+  if (kind === 'chart') { S.chart = availableCharts().includes(v) ? v : 'box'; renderChartArea(); $('charttabs').scrollIntoView({ behavior: 'smooth', block: 'center' }); }
+  else if (kind === 'edit') { openEditor(true); $('stage').scrollIntoView({ behavior: 'smooth', block: 'start' }); }
   else $(v).scrollIntoView({ behavior: 'smooth', block: 'center' });
+}
+$('nextgrid').addEventListener('click', e => {
+  const b = e.target.closest('.nx'); if (!b) return;
+  if (S.last && !S.stale) goAct(b.dataset.act); else runAnalysis(() => { S.stale = false; goAct(b.dataset.act); });
 });
 
-// ---------- chart editor ----------
+// ---------- chart editor (docked panel next to the chart) ----------
 function resetStyle() { S.style = { ...DEFAULT_STYLE, order: null, names: {}, hidden: [], xlab: null, ylab: null, pngScale: 3 }; }
 function groupKeys() { const { j } = S.last, r = j.kind === 'two' ? j.cells : j.res, names = arrOf(r.order).length ? arrOf(r.order) : arrOf(r.describe).map(d => d.group), o = S.style.order; return o && o.length ? o.filter(k => names.includes(k)).concat(names.filter(k => !o.includes(k))) : names; }
+function openEditor(on) {
+  const ed = $('editor'); if (on === undefined) on = ed.hidden;
+  ed.hidden = !on; $('stage').classList.toggle('editing', on); $('editbtn').setAttribute('aria-expanded', on); $('editbtn').classList.toggle('on', on);
+  if (on && S.last) renderEditor();
+}
+$('editbtn').onclick = () => openEditor(); $('edclose').onclick = () => openEditor(false);
 function renderEditor() {
-  const st = S.style, m = chartModel(), f = (id, label, input) => `<label class="ef" for="${id}"><span>${label}</span>${input}</label>`;
-  const rng = (id, min, max, step, v) => `<input type="range" id="${id}" min="${min}" max="${max}" step="${step}" value="${v}"><output>${v}</output>`;
-  let h = '<div class="egrid">' +
-    f('e_title', t('ed_title'), `<input type="text" id="e_title" value="${esc(st.title)}">`) +
-    f('e_y', t('ylab'), `<input type="text" id="e_y" value="${esc(st.ylab ?? m.ylab)}">`) +
-    f('e_x', t('ed_x'), `<input type="text" id="e_x" value="${esc(st.xlab ?? m.xlab)}">`) +
-    f('e_pt', t('ed_ptcolor'), `<input type="color" id="e_pt" value="${st.ptColor}">`) +
-    f('e_fill', t('ed_fill'), `<input type="color" id="e_fill" value="${st.fill}">`) +
-    f('e_pal', t('ed_palette'), `<select id="e_pal">${Object.keys(PALS).map(k => `<option value="${k}" ${st.palette === k ? 'selected' : ''}>${t('pal_' + k)}</option>`).join('')}</select>`) +
-    f('e_ps', t('ed_psize'), rng('e_ps', 2, 8, 0.2, st.psize)) + f('e_po', t('ed_popacity'), rng('e_po', 0.2, 1, 0.05, st.popacity)) +
-    f('e_fs', t('ed_font'), rng('e_fs', 9, 18, 1, st.font)) + f('e_h', t('ed_height'), rng('e_h', 280, 620, 10, st.height)) +
-    f('e_ymin', t('ed_ymin'), `<input type="number" step="any" id="e_ymin" placeholder="${t('ed_auto')}" value="${st.ymin ?? ''}">`) + f('e_ymax', t('ed_ymax'), `<input type="number" step="any" id="e_ymax" placeholder="${t('ed_auto')}" value="${st.ymax ?? ''}">`) +
-    f('e_png', t('ed_png'), `<select id="e_png">${[1, 2, 3, 4].map(k => `<option value="${k}" ${+st.pngScale === k ? 'selected' : ''}>${k}×</option>`).join('')}</select>`) + '</div>' +
-    `<div class="etoggles"><label><input type="checkbox" id="e_grid" ${st.grid ? 'checked' : ''}> ${t('ed_grid')}</label><label><input type="checkbox" id="e_let" ${st.letters ? 'checked' : ''}> ${t('ed_letters')}</label><label><input type="checkbox" id="e_mean" ${st.mean ? 'checked' : ''}> ${t('ed_mean')}</label></div>` +
-    `<h5>${t('ed_groups')}</h5><div class="glist" id="glist"></div><div class="erow"><button type="button" class="pill small" id="e_reset">${t('ed_reset')}</button><span class="note" id="ednote"></span></div>`;
-  $('editbody').innerHTML = h; renderGroupList();
-  $('ednote').textContent = t('ed_note');
+  if (!S.last || $('editor').hidden) return;
+  const st = S.style, m = chartModel();
+  const row = (id, label, input) => `<label class="er" for="${id}"><span>${label}</span>${input}</label>`;
+  const sld = (id, label, min, max, step, v) => `<label class="er sl" for="${id}"><span>${label}<output>${v}</output></span><input type="range" id="${id}" min="${min}" max="${max}" step="${step}" value="${v}"></label>`;
+  const sec = (k, body) => `<section class="es"><h5>${t(k)}</h5>${body}</section>`;
+  $('editbody').innerHTML =
+    sec('sec_text', row('e_title', t('ed_title'), `<input type="text" id="e_title" value="${esc(st.title)}">`) + row('e_y', t('ylab'), `<input type="text" id="e_y" value="${esc(st.ylab ?? m.ylab)}">`) + row('e_x', t('ed_x'), `<input type="text" id="e_x" value="${esc(st.xlab ?? m.xlab)}">`) + sld('e_fs', t('ed_font'), 9, 18, 1, st.font)) +
+    sec('sec_color', `<div class="colors">${row('e_pt', t('ed_ptcolor'), `<input type="color" id="e_pt" value="${st.ptColor}">`)}${row('e_fill', t('ed_fill'), `<input type="color" id="e_fill" value="${st.fill}">`)}</div>` + row('e_pal', t('ed_palette'), `<select id="e_pal">${Object.keys(PALS).map(k => `<option value="${k}" ${st.palette === k ? 'selected' : ''}>${t('pal_' + k)}</option>`).join('')}</select>`) + sld('e_po', t('ed_popacity'), 0.2, 1, 0.05, st.popacity)) +
+    sec('sec_points', sld('e_ps', t('ed_psize'), 2, 8, 0.2, st.psize) + sld('e_h', t('ed_height'), 280, 620, 10, st.height)) +
+    sec('sec_axis', `<div class="two"><input type="number" step="any" id="e_ymin" aria-label="${t('ed_ymin')}" placeholder="${t('ed_ymin')} (${t('ed_auto')})" value="${st.ymin ?? ''}"><input type="number" step="any" id="e_ymax" aria-label="${t('ed_ymax')}" placeholder="${t('ed_ymax')} (${t('ed_auto')})" value="${st.ymax ?? ''}"></div>`) +
+    sec('sec_show', `<div class="toggles"><label><input type="checkbox" id="e_grid" ${st.grid ? 'checked' : ''}> ${t('ed_grid')}</label><label><input type="checkbox" id="e_let" ${st.letters ? 'checked' : ''}> ${t('ed_letters')}</label><label><input type="checkbox" id="e_mean" ${st.mean ? 'checked' : ''}> ${t('ed_mean')}</label></div>`) +
+    sec('ed_groups', '<div class="glist" id="glist"></div>') +
+    `<div class="erow"><button type="button" class="pill small" id="e_reset">${t('ed_reset')}</button></div><p class="note" id="ednote">${t(S.chart === 'r' ? 'ed_r' : 'ed_note')}</p>`;
+  renderGroupList();
 }
 function renderGroupList() {
   const keys = groupKeys(), st = S.style;
-  $('glist').innerHTML = keys.map((k, i) => `<div class="grow" data-k="${esc(k)}"><button type="button" class="mv" data-d="-1" ${i === 0 ? 'disabled' : ''} title="${t('ed_up')}" aria-label="${t('ed_up')}">↑</button><button type="button" class="mv" data-d="1" ${i === keys.length - 1 ? 'disabled' : ''} title="${t('ed_down')}" aria-label="${t('ed_down')}">↓</button><input type="checkbox" class="gshow" ${st.hidden.includes(k) ? '' : 'checked'} title="${t('ed_show')}" aria-label="${t('ed_show')}"><input type="text" class="gname" value="${esc(st.names[k] ?? k)}"></div>`).join('');
+  $('glist').innerHTML = keys.map((k, i) => `<div class="grow" data-k="${esc(k)}"><input type="checkbox" class="gshow" ${st.hidden.includes(k) ? '' : 'checked'} title="${t('ed_show')}" aria-label="${t('ed_show')}"><input type="text" class="gname" value="${esc(st.names[k] ?? k)}" aria-label="${esc(k)}"><button type="button" class="mv" data-d="-1" ${i === 0 ? 'disabled' : ''} title="${t('ed_up')}" aria-label="${t('ed_up')}">↑</button><button type="button" class="mv" data-d="1" ${i === keys.length - 1 ? 'disabled' : ''} title="${t('ed_down')}" aria-label="${t('ed_down')}">↓</button></div>`).join('');
 }
 let editRaf = 0; const redraw = () => { cancelAnimationFrame(editRaf); editRaf = requestAnimationFrame(() => { if (S.last) renderChartArea(); }); };
 $('editbody').addEventListener('input', e => {
   const id = e.target.id, st = S.style, v = e.target.value, num = x => x === '' ? null : +x;
-  if (e.target.type === 'range' && e.target.nextElementSibling) e.target.nextElementSibling.textContent = v;
+  if (e.target.type === 'range') { const o = e.target.closest('label').querySelector('output'); if (o) o.textContent = v; }
   if (id === 'e_title') st.title = v; else if (id === 'e_y') st.ylab = v; else if (id === 'e_x') st.xlab = v;
   else if (id === 'e_pt') st.ptColor = v; else if (id === 'e_fill') st.fill = v; else if (id === 'e_pal') st.palette = v;
   else if (id === 'e_ps') st.psize = +v; else if (id === 'e_po') st.popacity = +v; else if (id === 'e_fs') st.font = +v; else if (id === 'e_h') st.height = +v;
-  else if (id === 'e_ymin') st.ymin = num(v); else if (id === 'e_ymax') st.ymax = num(v); else if (id === 'e_png') st.pngScale = +v;
+  else if (id === 'e_ymin') st.ymin = num(v); else if (id === 'e_ymax') st.ymax = num(v);
   else if (id === 'e_grid') st.grid = e.target.checked; else if (id === 'e_let') st.letters = e.target.checked; else if (id === 'e_mean') st.mean = e.target.checked;
   else if (e.target.classList.contains('gname')) st.names[e.target.closest('.grow').dataset.k] = v;
   else if (e.target.classList.contains('gshow')) { const k = e.target.closest('.grow').dataset.k, vis = groupKeys().filter(x => !st.hidden.includes(x)); if (!e.target.checked && vis.length <= 1) { e.target.checked = true; return; } st.hidden = e.target.checked ? st.hidden.filter(x => x !== k) : st.hidden.concat(k); }
@@ -305,24 +315,55 @@ $('editbody').addEventListener('click', e => {
   if (j < 0 || j >= keys.length) return; [keys[i], keys[j]] = [keys[j], keys[i]]; S.style.order = keys; renderGroupList(); redraw();
 });
 
+// ---------- full screen / zoom ----------
+let zoom = 1;
+function updateAr() { const sv = $('plot').querySelector('svg'); if (!sv) return; const vb = sv.viewBox && sv.viewBox.baseVal; const ar = vb && vb.height ? vb.width / vb.height : (sv.width.baseVal.value / sv.height.baseVal.value || 1.8); $('resultcard').style.setProperty('--ar', ar.toFixed(4)); }
+function setZoom(z) { zoom = Math.min(4, Math.max(0.5, z)); $('resultcard').style.setProperty('--zoom', zoom); $('zlabel').textContent = Math.round(zoom * 100) + '%'; }
+function fullscreen(on) {
+  const rc_ = $('resultcard'); if (on === undefined) on = !rc_.classList.contains('full');
+  rc_.classList.toggle('full', on); if (on) updateAr(); document.body.classList.toggle('noscroll', on); $('results').classList.toggle('nofx', on); setZoom(1); hideTip();
+  if (on) $('fsclose').focus(); else $('fsbtn').focus();
+}
+$('fsbtn').onclick = () => fullscreen(true); $('fsclose').onclick = () => fullscreen(false);
+$('zin').onclick = () => setZoom(zoom * 1.25); $('zout').onclick = () => setZoom(zoom / 1.25); $('zfit').onclick = () => setZoom(1);
+$('plot').addEventListener('dblclick', () => fullscreen());
+$('plot').addEventListener('wheel', e => { if ($('resultcard').classList.contains('full') && (e.ctrlKey || e.metaKey)) { e.preventDefault(); setZoom(zoom * (e.deltaY < 0 ? 1.1 : 1 / 1.1)); } }, { passive: false });
+document.addEventListener('keydown', e => { if (e.key === 'Escape') { if (!$('dlmodal').hidden) closeDl(); else if ($('resultcard').classList.contains('full')) fullscreen(false); } });
+
 // ---------- downloads ----------
 function save(name, data, type) { const a = document.createElement('a'); a.href = URL.createObjectURL(new Blob([data], { type })); a.download = name; document.body.appendChild(a); a.click(); a.remove(); setTimeout(() => URL.revokeObjectURL(a.href), 2000); }
-async function download(kind) {
-  const { j } = S.last, st = rState0();
+const DL = { svg: ['svg', () => `whiskers-${S.chart}`], png: ['png', () => `whiskers-${S.chart}`], r: ['R', () => 'whiskers'], rmd: ['Rmd', () => 'whiskers-analysis'], csv: ['csv', () => 'whiskers-tables'] };
+let dlKind = null; S.dlNames = {};
+function cleanName(v, kind) { let n = String(v || '').replace(/[\\/:*?"<>|\u0000-\u001f]/g, '').trim().replace(/^\.+/, ''); const ext = '.' + DL[kind][0].toLowerCase(); if (n.toLowerCase().endsWith(ext)) n = n.slice(0, -ext.length).trim(); return n || DL[kind][1](); }
+function askDownload(kind) {
+  dlKind = kind; const [ext, def] = DL[kind];
+  $('dlh').textContent = t('dl_title').replace('{what}', t('dl_' + kind));
+  $('dlname').value = def(); $('dlext').textContent = '.' + ext;
+  const isPng = kind === 'png'; $('dlscalewrap').hidden = !isPng;
+  if (isPng) $('dlscale').innerHTML = [1, 2, 3, 4].map(k => `<option value="${k}" ${+S.style.pngScale === k ? 'selected' : ''}>${k}×</option>`).join('');
+  $('dlmodal').hidden = false; $('dlname').focus(); $('dlname').select();
+}
+function closeDl() { $('dlmodal').hidden = true; dlKind = null; }
+$('dlcancel').onclick = closeDl;
+$('dlmodal').addEventListener('mousedown', e => { if (e.target.id === 'dlmodal') closeDl(); });
+$('dlname').addEventListener('keydown', e => { if (e.key === 'Enter') { e.preventDefault(); $('dlok').click(); } });
+$('dlok').onclick = () => { if (!dlKind) return; const k = dlKind, n = cleanName($('dlname').value, k); if (k === 'png') S.style.pngScale = +$('dlscale').value; closeDl(); download(k, n); };
+async function download(kind, base) {
+  const { j } = S.last, st = rState0(); base = base || DL[kind][1]();
   const svgText = S.curSvg || j.svg;
-  if (kind === 'svg') save(`whiskers-${S.chart}.svg`, svgText, 'image/svg+xml');
+  if (kind === 'svg') save(`${base}.svg`, svgText, 'image/svg+xml');
   else if (kind === 'png') {
     const url = URL.createObjectURL(new Blob([svgText], { type: 'image/svg+xml' })), img = new Image();
-    img.onload = () => { const k = +S.style.pngScale || 3, c = document.createElement('canvas'); c.width = img.width * k; c.height = img.height * k; const g = c.getContext('2d'); g.fillStyle = '#fff'; g.fillRect(0, 0, c.width, c.height); g.drawImage(img, 0, 0, c.width, c.height); c.toBlob(b => save(`whiskers-${S.chart}.png`, b, 'image/png')); URL.revokeObjectURL(url); };
+    img.onload = () => { const k = +S.style.pngScale || 3, c = document.createElement('canvas'); c.width = img.width * k; c.height = img.height * k; const g = c.getContext('2d'); g.fillStyle = '#fff'; g.fillRect(0, 0, c.width, c.height); g.drawImage(img, 0, 0, c.width, c.height); c.toBlob(b => save(`${base}.png`, b, 'image/png')); URL.revokeObjectURL(url); };
     img.src = url;
   }
-  else if (kind === 'r') save('whiskers.R', await (await fetch('r/whiskers.R')).text(), 'text/plain');
-  else if (kind === 'rmd') save('whiskers-analysis.Rmd', rc.rmd(st, lang), 'text/plain');
+  else if (kind === 'r') save(`${base}.R`, await (await fetch('r/whiskers.R')).text(), 'text/plain');
+  else if (kind === 'rmd') save(`${base}.Rmd`, rc.rmd(st, lang), 'text/plain');
   else if (kind === 'csv') {
     const r = j.kind === 'two' ? j.cells : j.res, L = r.letters || {};
     const rows = [[t('csv_group'), 'n', t('mean'), t('sd'), t('sem'), 'ci95_low', 'ci95_high', t('median'), t('csv_letter')], ...arr(r.describe).map(x => [x.group, x.n, x.mean, x.sd, x.sem, x.ci95_low, x.ci95_high, x.median, L[x.group] || ''])];
     rows.push([]); rows.push([t('a'), t('b'), t('diff'), t('padj')]); arr(r.pairs).forEach(p => rows.push([p.a, p.b, p.diff, p.p_adj]));
-    save('whiskers-tables.csv', '﻿' + rows.map(r => r.map(v => /[",\n]/.test(String(v ?? '')) ? '"' + String(v).replace(/"/g, '""') + '"' : (v ?? '')).join(',')).join('\n'), 'text/csv');
+    save(`${base}.csv`, '﻿' + rows.map(r => r.map(v => /[",\n]/.test(String(v ?? '')) ? '"' + String(v).replace(/"/g, '""') + '"' : (v ?? '')).join(',')).join('\n'), 'text/csv');
   }
 }
 async function copy(id, btn) { try { await navigator.clipboard.writeText($(id).textContent); const o = btn.textContent; btn.textContent = t('copied'); setTimeout(() => btn.textContent = t('copy'), 1200); } catch {} }
@@ -336,7 +377,7 @@ const drop = $('drop');
 drop.addEventListener('drop', e => { const f = e.dataTransfer.files[0]; if (f) loadFile(f); });
 $('usepaste').onclick = () => { showErr(''); try { setSheets([{ name: 'Pasted', data: parseDelimited($('paste').value) }], null); } catch (e) { showErr(t('err_load') + (e.message || e)); } };
 $('example').onclick = () => { showErr(''); setSheets([{ name: t('example_name'), data: exampleData() }], null); S.example = true; S.ylab = t('example_y'); renderForm(); $('analyze').scrollIntoView({ behavior: 'smooth' }); };
-$('run').onclick = runAnalysis;
+$('run').onclick = () => runAnalysis();
 $('copymethods').onclick = e => copy('methods', e.target); $('copyr').onclick = e => copy('rcode', e.target);
 // tabs and tooltip
 $('charttabs').addEventListener('click', e => { const b = e.target.closest('[data-chart]'); if (b && S.last) { S.chart = b.dataset.chart; renderChartArea(); } });
