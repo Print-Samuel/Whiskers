@@ -19,3 +19,19 @@ Load your Excel data, pick the groups, and get the right test, the post-hoc lett
 
 ## Not yet verified
 Behaviour inside a real browser, loading of extra R packages (ggplot2, emmeans) in WebR, Dunnett vs control, two-factor ANOVA, paired designs.
+
+
+## Run it
+
+```
+npm install
+npm run build        # copies R/*.R into docs/r and builds whiskers.R
+python3 -m http.server 8000 -d docs   # then open http://localhost:8000
+```
+
+Publish with GitHub Pages: Settings → Pages → branch `main`, folder `/docs`.
+
+## Tests
+
+- `npm test` — import module + 26 R tests in WebR (statistics checked against base R, published examples and FWER simulations).
+- `npm run test:e2e` — 16 browser tests in Chromium (needs `pip install playwright`): xlsx with title rows and two sheets, decimal-comma CSV, pasted cells, two-way ANOVA, downloads, EN/ES switch, errors.

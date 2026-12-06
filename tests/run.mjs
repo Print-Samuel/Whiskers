@@ -97,6 +97,11 @@ if (!r$balanced && any(grepl('Unbalanced', r$notes))) 'OK' else 'not flagged'`);
 await t('Plot: SVG with every data point drawn (45 data points)', `
 r <- compare_groups(PlantGrowth, 'weight', 'group'); f <- plot_groups(PlantGrowth, 'weight', 'group', r)
 s <- paste(readLines(f, warn = FALSE), collapse = '\\n'); if (file.size(f) > 5000 && grepl('<svg', s)) 'OK' else 'no svg'`);
+await t('Group names containing hyphens, pipes and spaces survive Tukey (two-way with "Col-0")', `
+set.seed(1); d <- data.frame(g = rep(c('Col-0','mut-1'), each = 10), f = rep(rep(c('Control','ABA'), each = 5), 2)); d$v <- rnorm(20) + (d$f == 'ABA') * -2
+r <- anova_two_way(d, 'v', 'g', 'f'); stopifnot(all(c(r$cells$pairs$a, r$cells$pairs$b) %in% names(r$cells$letters)), nrow(r$cells$pairs) == 6)
+r1 <- compare_groups(data.frame(y = rnorm(30), g = rep(c('a-b','c-d','e-f'), each = 10)), 'y', 'g', test = 'anova'); stopifnot(all(r1$pairs$a %in% c('a-b','c-d','e-f')))
+'OK'`);
 // 6. page API and JSON
 await t('JSON writer: nested lists, named vectors, NA, quotes/newlines/unicode, data frames round-trip through JSON.parse', `
 bs <- intToUtf8(92)

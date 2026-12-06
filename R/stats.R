@@ -80,8 +80,8 @@ compare_groups <- function(data, y, group, alpha = 0.05, test = "auto") {
   } else if (test == "anova") {
     fit <- aov(y ~ g, data = d); s <- summary(fit)[[1]]
     omni <- list(name = "One-way ANOVA", stat = s[1, "F value"], p = s[1, "Pr(>F)"])
-    tk <- TukeyHSD(fit)$g; ab <- do.call(rbind, strsplit(rownames(tk), "-(?=[^-]*$)", perl = TRUE))
-    pairs <- data.frame(a = ab[, 2], b = ab[, 1], diff = -tk[, "diff"], p_adj = tk[, "p adj"]); post <- "Tukey HSD (Tukey-Kramer if unbalanced)"
+    tk <- TukeyHSD(fit)$g; lv <- levels(d$g); ix <- which(lower.tri(diag(length(lv))), arr.ind = TRUE)  # TukeyHSD row order; avoids parsing names that contain "-"
+    pairs <- data.frame(a = lv[ix[, 2]], b = lv[ix[, 1]], diff = -tk[, "diff"], p_adj = tk[, "p adj"]); post <- "Tukey HSD (Tukey-Kramer if unbalanced)"
     ord <- levels(d$g)[order(-tapply(d$y, d$g, mean))]
   } else if (test == "welch") {
     o <- oneway.test(y ~ g, data = d, var.equal = FALSE)

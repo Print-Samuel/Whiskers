@@ -1,0 +1,93 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Whiskers — compare your groups</title>
+<meta name="description" content="Box plots with every point, assumption checks, the right test and significance letters. R runs in your browser.">
+<link rel="icon" href="logo.svg">
+<link rel="stylesheet" href="css/style.css">
+</head>
+<body>
+<header class="nav">
+  <a class="brand" href="#top"><img src="logo.svg" alt="" width="28" height="28"><span>Whiskers</span></a>
+  <nav>
+    <a href="#analyze" data-i="nav_analyze"></a><a href="#guide" data-i="nav_guide"></a><a href="#about" data-i="nav_about"></a>
+    <button id="lang" class="pill small" type="button"></button>
+  </nav>
+</header>
+<main id="top">
+<section class="hero">
+  <h1><span data-i="hero_a"></span><br><span class="red" data-i="hero_b"></span></h1>
+  <p class="sub" data-i="hero_sub"></p>
+  <div class="row">
+    <a class="pill primary" href="#analyze" data-i="cta_start"></a>
+    <button class="pill" id="example" type="button" data-i="cta_example"></button>
+  </div>
+  <div class="stats">
+    <div><b>0</b><span data-i="stat1"></span></div>
+    <div><b>R 4.6</b><span data-i="stat2"></span></div>
+    <div><b>SVG · PNG · R</b><span data-i="stat3"></span></div>
+  </div>
+</section>
+
+<section class="checks">
+  <h2 data-i="checks_h"></h2><p class="lead" data-i="checks_s"></p>
+  <div class="cards">
+    <article><i>1</i><h3 data-i="c1_h"></h3><p data-i="c1_p"></p></article>
+    <article><i>2</i><h3 data-i="c2_h"></h3><p data-i="c2_p"></p></article>
+    <article><i>3</i><h3 data-i="c3_h"></h3><p data-i="c3_p"></p></article>
+    <article><i>4</i><h3 data-i="c4_h"></h3><p data-i="c4_p"></p></article>
+  </div>
+</section>
+
+<section id="analyze" class="work">
+  <div class="rstatus" id="rstatus" role="status"><span class="dot"></span><span id="rtext"></span><div class="bar"><i id="rbar"></i></div></div>
+
+  <h2 data-i="s1"></h2>
+  <div id="drop" class="drop" tabindex="0">
+    <p><span data-i="drop"></span> <label class="link"><span data-i="browse"></span><input id="file" type="file" accept=".xlsx,.csv,.tsv,.txt" hidden></label></p>
+    <details><summary data-i="or_paste"></summary>
+      <textarea id="paste" rows="5" spellcheck="false"></textarea>
+      <button id="usepaste" class="pill small" type="button" data-i="use_paste"></button>
+    </details>
+  </div>
+  <div id="err" class="alert" hidden></div>
+
+  <div id="config" hidden>
+    <h2 data-i="s2"></h2>
+    <div class="form" id="form"></div>
+    <div class="preview" id="preview"></div>
+    <div class="alert warn" id="dropped" hidden></div>
+    <div class="row"><button id="run" class="pill primary" type="button" data-i="run"></button></div>
+  </div>
+
+  <div id="results" hidden>
+    <h2 data-i="s3"></h2>
+    <div class="cards four" id="fourchecks"></div>
+    <div class="resultcard">
+      <div class="plot" id="plot"></div>
+      <div class="side" id="side"></div>
+    </div>
+    <p class="note" id="lettersnote"></p>
+    <div class="row dl" id="downloads"></div>
+    <div id="tables"></div>
+    <div id="notes"></div>
+    <h3 data-i="methods_h"></h3><div class="mono" id="methods"></div><button class="pill small" id="copymethods" type="button"></button>
+    <h3 data-i="rcode_h"></h3><pre class="code" id="rcode"></pre><button class="pill small" id="copyr" type="button"></button>
+  </div>
+</section>
+
+<section id="guide" class="guide">
+  <h2 data-i="guide_h"></h2>
+  <ol><li data-i="guide_1"></li><li data-i="guide_2"></li><li data-i="guide_3"></li><li data-i="guide_4"></li></ol>
+</section>
+<section id="about" class="about black">
+  <h2 data-i="about_h"></h2><p data-i="about_p"></p>
+</section>
+</main>
+<footer><span data-i="foot"></span> · <a href="https://github.com/Print-Samuel/whiskers">GitHub</a></footer>
+<script src="read-excel-file.min.js"></script>
+<script type="module" src="js/app.js"></script>
+</body>
+</html>
