@@ -39,7 +39,7 @@ try:
         pg.click('#lang')
         pg.wait_for_function("document.querySelector('#tables') && document.querySelector('#tables').innerText.toLowerCase().includes('estadística descriptiva')", timeout=60000)
         body = pg.inner_text('body')
-        english = ['Normality', 'Equal variances', 'Passed', 'One-way', 'Tukey HSD (Tukey', 'Descriptive', 'Pairwise', 'Download', 'Choose columns', 'Header row', 'Run analysis', 'Methods text', 'Root length', 'Genotype', 'Groups sharing', 'Try an example', 'observations)', 'R version']
+        english = ['Normality', 'Equal variances', 'Passed', 'One-way', 'Tukey HSD (Tukey', 'Descriptive', 'Pairwise', 'Download', 'Choose columns', 'Header row', 'Run analysis', 'Methods text', 'Root length', 'Genotype', 'Groups sharing', 'Try an example', 'observations)', 'R version', 'Your data', 'Overall test', 'Size of the effect', 'Keep in mind', 'Highest', 'What your result means']
         left = [w for w in english if w in body]
         check('ES: no English left on screen', not left, left)
         check('ES: decimal comma in tables', ',' in pg.inner_text('#tables'), pg.inner_text('#tables')[:200])
@@ -50,6 +50,12 @@ try:
         rmd = open(d.value.path()).read(); check('ES: Rmd headings in Spanish', '## Datos' in rmd and '## Métodos' in rmd and 'Análisis con Whiskers' in rmd)
         pg.click('#lang'); pg.wait_for_function("document.querySelector('#tables').innerText.toLowerCase().includes('descriptive statistics')", timeout=60000)
         check('EN: back to English incl. example data', 'genotype' in pg.inner_text('#preview').lower() and 'Passed' in pg.inner_text('#fourchecks'))
+        # replicate-number column is never the default; explanation is written from the data
+        pg.evaluate("document.querySelector('#drop details').open = true"); pg.fill('#paste', 'Genotype\tPlant\tFlowers\n' + '\n'.join(f'{g}\t{i}\t{40 + i * (1 if g == "Col" else 3) + (i * 7 % 5)}' for g in ['Col', 'mut'] for i in range(1, 9)))
+        pg.click('#usepaste'); check('ID column Plant is not the default value column', pg.eval_on_selector('#f_value', 'e => e.selectedOptions[0].text') == 'Flowers')
+        pg.select_option('#f_value', label='Plant'); check('warning shown when an ID-like column is chosen', pg.is_visible('#idwarn') and 'replicate' in pg.inner_text('#idwarn').lower())
+        pg.select_option('#f_value', label='Flowers'); pg.click('#run'); pg.wait_for_selector('#results:not([hidden])', timeout=60000)
+        check('explanation headline and cards present', len(pg.inner_text('#headline')) > 20 and pg.locator('.xcard').count() >= 6, pg.inner_text('#headline'))
         # long xlsx with second factor -> two-way
         pg.set_input_files('#file', fx + '/long.xlsx'); pg.wait_for_selector('#config:not([hidden])')
         pg.select_option('#f_f2', label='Tratamiento'); pg.select_option('#f_value', label='Altura (cm)')
@@ -60,7 +66,7 @@ try:
         pg.wait_for_selector('#results:not([hidden])', timeout=60000)
         check('es.csv runs (2 groups)', '2 groups' in pg.inner_text('#side'), pg.inner_text('#side'))
         # paste
-        pg.click('#drop summary'); pg.fill('#paste', 'A\tB\tC\n1\t5\t9\n2\t6\t8\n3\t5\t10\n2\t7\t9'); pg.click('#usepaste'); pg.click('#run')
+        pg.evaluate("document.querySelector('#drop details').open = true"); pg.fill('#paste', 'A\tB\tC\n1\t5\t9\n2\t6\t8\n3\t5\t10\n2\t7\t9'); pg.click('#usepaste'); pg.click('#run')
         pg.wait_for_selector('#results:not([hidden])', timeout=60000); check('paste runs', '3 groups' in pg.inner_text('#side'))
         # error: one group only
         pg.fill('#paste', 'g\tv\na\t1\na\t2\na\t3'); pg.click('#usepaste'); pg.click('#run'); pg.wait_for_selector('#err:not([hidden])', timeout=30000)

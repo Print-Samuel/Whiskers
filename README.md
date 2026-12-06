@@ -33,8 +33,8 @@ Publish with GitHub Pages: Settings → Pages → branch `main`, folder `/docs`.
 
 ## Tests
 
-- `npm test` — import module + 26 R tests in WebR (statistics checked against base R, published examples and FWER simulations).
-- `npm run test:e2e` — 16 browser tests in Chromium (needs `pip install playwright`): xlsx with title rows and two sheets, decimal-comma CSV, pasted cells, two-way ANOVA, downloads, EN/ES switch, errors.
+- `npm test` — import module, i18n completeness + 26 R tests in WebR (statistics checked against base R, published examples and FWER simulations).
+- `npm run test:e2e` — 26 browser tests in Chromium (needs `pip install playwright`): xlsx with title rows and two sheets, decimal-comma CSV, pasted cells, two-way ANOVA, downloads, EN/ES switch, errors.
 
 ## Licence
 

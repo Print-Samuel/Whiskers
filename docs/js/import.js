@@ -53,6 +53,14 @@ export function guessHeaderRow(rows) {
   return 0;
 }
 
+// A column that numbers the replicates (Plant, ID, Sample 1,2,3...) is not a measurement.
+const ID_NAME = /^(id|plant|planta|plants|plantas|n|no|nº|n°|num|numero|número|number|rep|replicate|replica|réplica|sample|muestra|index|indice|índice|fila|row|ind|individual|pot|maceta|tray|bandeja)[\s_.\-]*(id|n|no|num|nº)?\d*$/i;
+export function looksLikeId(name, values, kind) {
+  if (kind !== 'number') return false;
+  if (ID_NAME.test(String(name).trim())) return true;
+  const v = values.filter(x => x !== null && !Number.isNaN(x)).slice(0, 6);
+  return v.length >= 5 && v.every((x, i) => x === i + 1);
+}
 export function analyzeTable(rows, headerRow = guessHeaderRow(rows)) {
   const width = Math.max(0, ...rows.slice(headerRow).map(r => r.length));
   const head = rows[headerRow] || [], seen = {};
@@ -68,15 +76,16 @@ export function analyzeTable(rows, headerRow = guessHeaderRow(rows)) {
     }
     const filled = nNum + nText; let kind = 'empty';
     if (filled > 0) kind = nNum / filled >= 0.8 ? 'number' : (nNum === 0 ? 'text' : (nText / filled >= 0.8 ? 'text' : 'mixed'));
-    return { index: j, name, kind, nNum, nText, nEmpty, bad };
+    return { index: j, name, kind, nNum, nText, nEmpty, bad, id: looksLikeId(name, body.map(r => toNumber(r[j])), kind) };
   });
   return { headerRow, names, cols, body, nRows: body.length };
 }
 
 export function suggestLayout(info) {
-  const num = info.cols.filter(c => c.kind === 'number' || c.kind === 'mixed'), txt = info.cols.filter(c => c.kind === 'text');
+  const isNum = c => c.kind === 'number' || c.kind === 'mixed';
+  const num = info.cols.filter(c => isNum(c) && !c.id).concat(info.cols.filter(c => isNum(c) && c.id)), txt = info.cols.filter(c => c.kind === 'text');
   if (txt.length >= 1 && num.length >= 1) return { mode: 'long', group: txt[0].index, value: num[0].index, factor2: null };
-  if (num.length >= 2 && txt.length === 0) return { mode: 'wide', cols: num.map(c => c.index) };
+  if (num.length >= 2 && txt.length === 0) return { mode: 'wide', cols: info.cols.filter(c => isNum(c) && !c.id).map(c => c.index) };
   return { mode: 'none' };
 }
 

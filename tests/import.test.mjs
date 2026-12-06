@@ -1,7 +1,7 @@
 import assert from 'assert';
 import fs from 'fs';
 import readXlsxFile from 'read-excel-file/node';
-import { parseDelimited, toNumber, guessHeaderRow, analyzeTable, suggestLayout, buildDataset } from '../docs/js/import.js';
+import { looksLikeId, parseDelimited, toNumber, guessHeaderRow, analyzeTable, suggestLayout, buildDataset } from '../docs/js/import.js';
 let pass = 0; const t = (name, fn) => { try { fn(); pass++; console.log('PASS', name); } catch (e) { console.log('FAIL', name, '->', e.message); process.exitCode = 1; } };
 const ta = async (name, fn) => { try { await fn(); pass++; console.log('PASS', name); } catch (e) { console.log('FAIL', name, '->', e.message); process.exitCode = 1; } };
 
@@ -64,5 +64,18 @@ t('odd tables do not crash: empty, one cell, ragged rows, duplicate headers, all
 t('numeric group labels (doses) become text labels', () => {
   const info = analyzeTable([['dose', 'len'], [0.5, 4.2], [0.5, 4.8], [1, 6.1], [1, 6.4]]);
   const d = buildDataset(info, { mode: 'long', group: 0, value: 1 }); assert.deepStrictEqual(d.groups, ['0.5', '1']);
+});
+
+// --- ID-like columns are never the default value column
+t('replicate-number columns are detected and skipped by suggestLayout', () => {
+  const rows = [['Genotipo', 'Plant', 'Flores', 'Hojas']];
+  for (const g of ['Col', 'mut']) for (let i = 1; i <= 8; i++) rows.push([g, i, 40 + i * (g === 'Col' ? 1 : 3), 9 + (i % 3)]);
+  const info = analyzeTable(rows, 0);
+  assert.equal(info.cols[1].id, true); assert.equal(info.cols[2].id, false); assert.equal(info.cols[3].id, false);
+  const L = suggestLayout(info); assert.equal(L.mode, 'long'); assert.equal(L.group, 0); assert.equal(L.value, 2);
+  assert.equal(looksLikeId('Altura', [1, 2, 3, 4, 5, 6], 'number'), true, 'sequence 1..n');
+  assert.equal(looksLikeId('Caulinar_leaves', [4, 3, 4, 4, 3, 3], 'number'), false);
+  assert.equal(looksLikeId('Plant', [4, 3, 4], 'number'), true, 'name');
+  assert.equal(looksLikeId('Genotipo', ['a'], 'text'), false);
 });
 console.log(`\n${pass} passed`);

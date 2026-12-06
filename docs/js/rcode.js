@@ -31,7 +31,7 @@ export function rmd(st, lang = 'en') {
 export let DEC = '.';
 export const setDec = d => { DEC = d; };
 const dec = s => DEC === ',' ? s.replace('.', ',') : s;
-const fp = p => p == null ? 'NA' : p < 0.001 ? 'p < 0.001' : 'p = ' + dec(p.toFixed(3));
+const fp = p => p == null ? 'NA' : p < 0.001 ? 'p < ' + dec('0.001') : 'p = ' + dec(p.toFixed(3));
 const fx = x => x == null ? 'NA' : dec(Math.abs(x) >= 100 ? x.toFixed(0) : Number(x.toPrecision(3)).toString());
 export function methods(j, lang, alpha, tr = x => x, termName = x => x) {
   const en = lang === 'en';

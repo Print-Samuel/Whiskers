@@ -9,6 +9,7 @@
 <link rel="stylesheet" href="css/style.css">
 </head>
 <body>
+<div id="progress" aria-hidden="true"></div>
 <header class="nav">
   <a class="brand" href="#top"><img src="logo.svg" alt="" width="28" height="28"><span>Whiskers</span></a>
   <nav>
@@ -18,26 +19,33 @@
 </header>
 <main id="top">
 <section class="hero">
-  <h1><span data-i="hero_a"></span><br><span class="red" data-i="hero_b"></span></h1>
-  <p class="sub" data-i="hero_sub"></p>
-  <div class="row">
-    <a class="pill primary" href="#analyze" data-i="cta_start"></a>
-    <button class="pill" id="example" type="button" data-i="cta_example"></button>
+  <div class="blob b1"></div><div class="blob b2"></div><div class="blob b3"></div>
+  <div class="herogrid">
+    <div>
+      <h1><span class="line" data-i="hero_a"></span><br><span class="line red grad" data-i="hero_b"></span></h1>
+      <p class="sub" data-i="hero_sub"></p>
+      <div class="row">
+        <a class="pill primary" href="#analyze" data-i="cta_start"></a>
+        <button class="pill" id="example" type="button" data-i="cta_example"></button>
+      </div>
+    </div>
+    <div class="heroviz" id="heroviz"></div>
   </div>
   <div class="stats">
-    <div><b>0</b><span data-i="stat1"></span></div>
-    <div><b>R 4.6</b><span data-i="stat2"></span></div>
-    <div><b>SVG · PNG · R</b><span data-i="stat3"></span></div>
+    <div data-reveal><b>0</b><span data-i="stat1"></span></div>
+    <div data-reveal><b>R 4.6</b><span data-i="stat2"></span></div>
+    <div data-reveal><b>SVG · PNG · R</b><span data-i="stat3"></span></div>
   </div>
 </section>
+<div class="ticker" aria-hidden="true"><div class="track"><span>Shapiro–Wilk</span><span>Brown–Forsythe</span><span>ANOVA</span><span>Welch</span><span>Kruskal–Wallis</span><span>Tukey</span><span>Games–Howell</span><span>Dunn</span><span>Mann–Whitney</span><span>η²</span><span>Shapiro–Wilk</span><span>Brown–Forsythe</span><span>ANOVA</span><span>Welch</span><span>Kruskal–Wallis</span><span>Tukey</span><span>Games–Howell</span><span>Dunn</span><span>Mann–Whitney</span><span>η²</span></div></div>
 
 <section class="checks">
-  <h2 data-i="checks_h"></h2><p class="lead" data-i="checks_s"></p>
+  <h2 data-reveal data-i="checks_h"></h2><p class="lead" data-i="checks_s"></p>
   <div class="cards">
-    <article><i>1</i><h3 data-i="c1_h"></h3><p data-i="c1_p"></p></article>
-    <article><i>2</i><h3 data-i="c2_h"></h3><p data-i="c2_p"></p></article>
-    <article><i>3</i><h3 data-i="c3_h"></h3><p data-i="c3_p"></p></article>
-    <article><i>4</i><h3 data-i="c4_h"></h3><p data-i="c4_p"></p></article>
+    <article data-reveal><i>1</i><h3 data-i="c1_h"></h3><p data-i="c1_p"></p></article>
+    <article data-reveal><i>2</i><h3 data-i="c2_h"></h3><p data-i="c2_p"></p></article>
+    <article data-reveal><i>3</i><h3 data-i="c3_h"></h3><p data-i="c3_p"></p></article>
+    <article data-reveal><i>4</i><h3 data-i="c4_h"></h3><p data-i="c4_p"></p></article>
   </div>
 </section>
 
@@ -58,6 +66,7 @@
     <h2 data-i="s2"></h2>
     <div class="form" id="form"></div>
     <div class="preview" id="preview"></div>
+    <div class="alert warn" id="idwarn" hidden></div>
     <div class="alert warn" id="dropped" hidden></div>
     <div class="row"><button id="run" class="pill primary" type="button" data-i="run"></button></div>
   </div>
@@ -70,6 +79,11 @@
       <div class="side" id="side"></div>
     </div>
     <p class="note" id="lettersnote"></p>
+    <div class="explain" id="explain">
+      <h3 class="eh" data-i="explain_h"></h3>
+      <p class="headline" id="headline"></p>
+      <div class="xgrid" id="xgrid"></div>
+    </div>
     <div class="row dl" id="downloads"></div>
     <div id="tables"></div>
     <div id="notes"></div>

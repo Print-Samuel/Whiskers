@@ -2,6 +2,8 @@ import { T, trR } from './i18n.js';
 import { parseDelimited, analyzeTable, guessHeaderRow, suggestLayout, buildDataset } from './import.js';
 import * as engine from './engine.js';
 import * as rc from './rcode.js';
+import { explain } from './explain.js';
+import { initFx, popResults } from './fx.js';
 
 const $ = id => document.getElementById(id);
 const esc = s => String(s ?? '').replace(/[&<>"]/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]));
@@ -105,6 +107,8 @@ function dataset() { try { return buildDataset(S.info, S.layout); } catch (e) { 
 function renderPreview() {
   const rows = S.sheets[S.si].data.slice(S.header, S.header + 7), nc = Math.min(8, Math.max(...rows.map(r => r.length)));
   $('preview').innerHTML = `<div class="tablewrap"><table><thead><tr>${S.info.names.slice(0, nc).map(n => `<th>${esc(n)}</th>`).join('')}</tr></thead><tbody>${S.info.body.slice(0, 6).map(r => `<tr>${Array.from({ length: nc }, (_, j) => `<td>${esc(r[j] instanceof Date ? r[j].toISOString().slice(0, 10) : r[j])}</td>`).join('')}</tr>`).join('')}</tbody></table></div><p class="note">${S.info.nRows} ${t('rows')}</p>`;
+  const idw = $('idwarn'), vc = S.layout.mode === 'long' ? S.info.cols[S.layout.value] : null;
+  idw.hidden = !(vc && vc.id); if (vc && vc.id) idw.textContent = '⚠ “' + vc.name + '” ' + t('warn_id');
   const ds = dataset(), d = $('dropped');
   if (ds.droppedTotal) {
     d.hidden = false;
@@ -157,8 +161,13 @@ function renderResults() {
   const pairs = arr(r.pairs); if (pairs.length) h += `<h3>${t('t_pairs')}</h3>` + tbl([{ h: t('a'), f: x => x.a }, { h: t('b'), f: x => x.b }, { h: t('diff'), n: 1, f: x => X(x.diff) }, { h: t('padj'), n: 1, f: x => pTxt(x.p_adj) }], pairs);
   $('tables').innerHTML = h;
   const notes = arr(j.notes); $('notes').innerHTML = notes.length ? `<div class="alert warn"><b>${t('notes_h')}</b><ul>${notes.map(n => `<li>${esc(trR(n, lang))}</li>`).join('')}</ul></div>` : '';
+  const idLike = S.layout.mode === 'long' && !!(S.info.cols[S.layout.value] || {}).id;
+  const ex = explain(j, ds, opts, lang, { valueName: S.layout.mode === 'long' ? S.info.names[S.layout.value] : t('y_default'), termName, tr: x => trR(x, lang), idLike });
+  $('headline').textContent = ex.headline;
+  $('xgrid').innerHTML = ex.items.map(i => `<div class="xcard ${i.tone}"><h4>${esc(i.title)}</h4><p>${esc(i.text)}</p></div>`).join('');
   const st = rState0();
   $('methods').textContent = st.methods; $('rcode').textContent = rc.script(st, lang);
+  popResults();
 }
 function rState0() {
   const { j, ds, opts } = S.last;
@@ -199,4 +208,5 @@ $('example').onclick = () => { showErr(''); setSheets([{ name: t('example_name')
 $('run').onclick = runAnalysis;
 $('copymethods').onclick = e => copy('methods', e.target); $('copyr').onclick = e => copy('rcode', e.target);
 window.__whiskers = { S, runAnalysis };
+initFx();
 applyLang(); bootR();

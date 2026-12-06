@@ -29,6 +29,7 @@ try:
     W(d, 30).until(EC.visibility_of_element_located((By.ID, 'run')))
     d.execute_script('document.getElementById("run").click()')
     W(d, 120).until(lambda x: not x.find_element(By.ID, 'results').get_attribute('hidden'))
+    time.sleep(1.5)
     check('xlsx analysis runs', '3 groups' in d.find_element(By.ID, 'side').text, d.find_element(By.ID, 'side').text)
     check('plot drawn', len(d.find_elements(By.CSS_SELECTOR, '#plot svg')) == 1)
     d.execute_script('document.getElementById("lang").click()')

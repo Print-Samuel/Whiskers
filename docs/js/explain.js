@@ -1,0 +1,107 @@
+// Plain-language reading of the results, written from the user's own numbers (EN/ES).
+import { fp, fx } from './rcode.js';
+const arr = x => x == null ? [] : [].concat(x);
+const pct = x => Math.round(x * 100);
+
+function sizeWord(e, es, kind) {
+  const [s, m, l] = kind === 'eta' ? [0.01, 0.06, 0.14] : [0.01, 0.08, 0.26];
+  const w = e < s ? ['negligible', 'despreciable'] : e < m ? ['small', 'pequeño'] : e < l ? ['medium', 'mediano'] : ['large', 'grande'];
+  return es ? w[1] : w[0];
+}
+function list(a, es) { return a.length < 2 ? a.join('') : a.slice(0, -1).join(', ') + (es ? ' y ' : ' and ') + a[a.length - 1]; }
+
+// groups that share each letter, in order of the plot (highest first)
+function tiers(letters, order) {
+  const out = {};
+  order.forEach(g => { String(letters[g] || '').split('').forEach(c => (out[c] = out[c] || []).push(g)); });
+  return Object.keys(out).sort().map(c => ({ letter: c, groups: out[c] }));
+}
+
+export function explain(j, ds, opts, lang, ctx) {
+  const es = lang === 'es', L = (a, b) => es ? b : a, items = [];
+  const two = j.kind === 'two', r = two ? j.cells : j.res, asm = r.assumptions, alpha = opts.alpha;
+  const desc = arr(r.describe), k = desc.length, N = desc.reduce((s, d) => s + d.n, 0);
+  const name = ctx.tr(r.omnibus.name), post = ctx.tr(r.posthoc_method);
+  const isKW = /Kruskal|Mann/.test(r.omnibus.name), isWelch = /Welch/.test(r.omnibus.name);
+  const vn = ctx.valueName;
+
+  // ---- the data
+  const ns = desc.map(d => d.n), nTxt = Math.min(...ns) === Math.max(...ns) ? `${ns[0]}` : `${Math.min(...ns)}–${Math.max(...ns)}`;
+  let dataTxt = L(`${N} observations in ${k} ${two ? 'factor combinations' : 'groups'} (${nTxt} per group).`, `${N} observaciones en ${k} ${two ? 'combinaciones de factores' : 'grupos'} (${nTxt} por grupo).`);
+  if (ds.droppedTotal) dataTxt += L(` ${ds.droppedTotal} empty or non-numeric cell(s) were left out.`, ` Se dejaron fuera ${ds.droppedTotal} celda(s) vacías o no numéricas.`);
+  if (Math.min(...ns) < 5) dataTxt += L(' With fewer than 5 per group, every test has little power.', ' Con menos de 5 por grupo, cualquier test tiene poca potencia.');
+  items.push({ tone: 'info', title: L('Your data', 'Tus datos'), text: dataTxt });
+
+  if (ctx.idLike) items.push({ tone: 'warn', title: L('Check the column', 'Revisa la columna'), text: L(`"${vn}" looks like a replicate number (1, 2, 3…), not a measurement. If so, these results mean nothing: choose the column you actually measured.`, `«${vn}» parece el número de réplica (1, 2, 3…), no una medida. Si es así, estos resultados no significan nada: elige la columna que mediste de verdad.`) });
+
+  // ---- assumptions
+  items.push({ tone: asm.normal ? 'ok' : 'warn', title: L('Normality', 'Normalidad'),
+    text: asm.normal
+      ? L(`Shapiro–Wilk p = ${fx(asm.shapiro_p)}: the residuals look compatible with a normal distribution, so means are a fair summary.`, `Shapiro–Wilk p = ${fx(asm.shapiro_p)}: los residuos son compatibles con una distribución normal, así que la media resume bien.`)
+      : L(`Shapiro–Wilk p = ${fx(asm.shapiro_p)}: the residuals deviate from a normal curve${isKW ? ', so a rank-based test was used instead of comparing means.' : '.'}`, `Shapiro–Wilk p = ${fx(asm.shapiro_p)}: los residuos se apartan de la curva normal${isKW ? ', por eso se usó un test de rangos en vez de comparar medias.' : '.'}`) });
+  items.push({ tone: asm.equal_var ? 'ok' : 'warn', title: L('Spread', 'Dispersión'),
+    text: asm.equal_var
+      ? L(`Brown–Forsythe p = ${fx(asm.levene_p)}: the groups are about equally variable${isWelch || isKW ? '.' : ', so the classic ANOVA is valid.'}`, `Brown–Forsythe p = ${fx(asm.levene_p)}: los grupos varían de forma parecida${isWelch || isKW ? '.' : ', así que el ANOVA clásico es válido.'}`)
+      : L(`Brown–Forsythe p = ${fx(asm.levene_p)}: the groups differ in spread${isWelch ? ', which is why the Welch version was used.' : '.'}`, `Brown–Forsythe p = ${fx(asm.levene_p)}: los grupos difieren en dispersión${isWelch ? ', por eso se usó la versión de Welch.' : '.'}`) });
+
+  // ---- omnibus
+  let headline, sig;
+  if (two) {
+    const terms = j.anova.filter(t => t.term !== 'Residuals'), res = j.anova.find(t => t.term === 'Residuals');
+    const inter = terms[2], A = ctx.termName(terms[0].term), B = ctx.termName(terms[1].term);
+    sig = terms.some(t => t.p != null && t.p < alpha);
+    const line = (t, nm) => { const e = t.ss / (t.ss + res.ss); return L(`${nm}: ${t.p < alpha ? 'significant' : 'not significant'} (${fp(t.p)}), explains ${pct(e)}% of the variation not explained by the rest.`, `${nm}: ${t.p < alpha ? 'significativo' : 'no significativo'} (${fp(t.p)}), explica el ${pct(e)}% de la variación no explicada por el resto.`); };
+    items.push({ tone: sig ? 'ok' : 'info', title: L('Two-way ANOVA', 'ANOVA de dos factores'), text: [line(terms[0], A), line(terms[1], B), line(inter, `${A} × ${B}`)].join(' ') });
+    if (inter.p != null && inter.p < alpha) items.push({ tone: 'warn', title: L('Interaction', 'Interacción'), text: L(`The effect of one factor depends on the level of the other, so do not interpret ${A} or ${B} on its own: read the letters across combinations.`, `El efecto de un factor depende del nivel del otro, así que no interpretes ${A} ni ${B} por separado: lee las letras entre combinaciones.`) });
+    headline = inter.p != null && inter.p < alpha ? L(`The effect of ${A} depends on ${B} (interaction ${fp(inter.p)}).`, `El efecto de ${A} depende de ${B} (interacción ${fp(inter.p)}).`)
+      : sig ? L(`${terms.filter(t => t.p < alpha).map(t => ctx.termName(t.term)).join(' and ')} ${terms.filter(t => t.p < alpha).length > 1 ? 'have' : 'has'} a significant effect on ${vn}.`, `${terms.filter(t => t.p < alpha).map(t => ctx.termName(t.term)).join(' y ')} ${terms.filter(t => t.p < alpha).length > 1 ? 'tienen' : 'tiene'} un efecto significativo sobre ${vn}.`)
+      : L(`No significant effect of ${A}, ${B} or their interaction on ${vn}.`, `Ningún efecto significativo de ${A}, ${B} ni de su interacción sobre ${vn}.`);
+  } else {
+    const p = r.omnibus.p; sig = p != null && p < alpha;
+    items.push({ tone: sig ? 'ok' : 'info', title: L('Overall test', 'Test global'),
+      text: sig
+        ? L(`${name}: ${fp(p)}, below α = ${fx(alpha)}. At least one ${k === 2 ? 'group differs from the other' : 'group differs from the others'}.${k > 2 ? ' This alone does not say which ones.' : ''}`, `${name}: ${fp(p)}, por debajo de α = ${fx(alpha)}. Al menos un ${k === 2 ? 'grupo difiere del otro' : 'grupo difiere de los demás'}.${k > 2 ? ' Esto solo no dice cuáles.' : ''}`)
+        : L(`${name}: ${fp(p)}, above α = ${fx(alpha)}. No evidence of a difference. That is not proof that the groups are equal, especially with few replicates.`, `${name}: ${fp(p)}, por encima de α = ${fx(alpha)}. No hay evidencia de diferencia. Eso no prueba que los grupos sean iguales, sobre todo con pocas réplicas.`) });
+
+    // effect size
+    if (!/Mann/.test(r.omnibus.name)) {
+      let e, kind;
+      if (isKW) { e = Math.max(0, (r.omnibus.stat - k + 1) / (N - k)); kind = 'eps'; }
+      else { const gm = desc.reduce((s, d) => s + d.n * d.mean, 0) / N, ssb = desc.reduce((s, d) => s + d.n * (d.mean - gm) ** 2, 0), ssw = desc.reduce((s, d) => s + (d.n - 1) * d.sd ** 2, 0); e = ssb / (ssb + ssw); kind = 'eta'; }
+      items.push({ tone: 'info', title: L('Size of the effect', 'Tamaño del efecto'), text: kind === 'eta'
+        ? L(`${kind === 'eta' ? 'η²' : 'ε²'} = ${fx(e)}: the group explains about ${pct(e)}% of the variation in ${vn} (${sizeWord(e, false, kind)} effect).`, `η² = ${fx(e)}: el grupo explica alrededor del ${pct(e)}% de la variación de ${vn} (efecto ${sizeWord(e, true, kind)}).`)
+        : L(`ε² = ${fx(e)} (${sizeWord(e, false, kind)} effect). It measures how much of the rank variation is due to the group.`, `ε² = ${fx(e)} (efecto ${sizeWord(e, true, kind)}). Mide cuánto de la variación de rangos se debe al grupo.`) });
+    }
+    // two groups: direction
+    if (k === 2) {
+      const [a, b] = [...desc].sort((x, y) => (isKW ? y.median - x.median : y.mean - x.mean));
+      const m = isKW ? 'median' : 'mean';
+      items.push({ tone: 'info', title: L('Direction', 'Sentido'), text: L(`${a.group} is higher (${m} ${fx(isKW ? a.median : a.mean)}) than ${b.group} (${fx(isKW ? b.median : b.mean)}).`, `${a.group} es mayor (${isKW ? 'mediana' : 'media'} ${fx(isKW ? a.median : a.mean)}) que ${b.group} (${fx(isKW ? b.median : b.mean)}).`) });
+    }
+    headline = sig
+      ? (k === 2 ? L(`The two groups differ in ${vn} (${name}, ${fp(p)}).`, `Los dos grupos difieren en ${vn} (${name}, ${fp(p)}).`) : L(`The ${k} groups are not all equal in ${vn} (${name}, ${fp(p)}).`, `Los ${k} grupos no son todos iguales en ${vn} (${name}, ${fp(p)}).`))
+      : L(`No difference detected among the ${k} groups in ${vn} (${fp(p)}).`, `No se detecta diferencia entre ${k === 2 ? 'los dos' : 'los ' + k} grupos en ${vn} (${fp(p)}).`);
+  }
+
+  // ---- which groups differ
+  const letters = r.letters || {}, order = arr(r.order).length ? arr(r.order) : desc.map(d => d.group);
+  if ((two || k > 2) && sig) {
+    const T = tiers(letters, order), pairs = arr(r.pairs), nSig = pairs.filter(x => x.p_adj < alpha).length;
+    const allSame = T.length === 1;
+    const val = g => { const d = desc.find(x => x.group === g); return isKW ? d.median : d.mean; };
+    const top = order[0], bottom = order[order.length - 1];
+    let txt;
+    if (allSame) txt = L('The overall test is significant but no pair reaches significance after the multiple-comparison correction: the difference is small or spread thinly across groups.', 'El test global es significativo pero ningún par lo es tras la corrección por comparaciones múltiples: la diferencia es pequeña o está repartida entre grupos.');
+    else {
+      txt = L(`${nSig} of ${pairs.length} pairs differ (${post}). Groups sharing a letter do not differ: `, `${nSig} de ${pairs.length} pares difieren (${post}). Los grupos que comparten letra no difieren: `) + T.map(t => `${t.letter} = ${list(t.groups, es)}`).join(' · ') + '. ';
+      txt += L(`Highest: ${top} (${isKW ? 'median' : 'mean'} ${fx(val(top))}); lowest: ${bottom} (${fx(val(bottom))}).`, `Más alto: ${top} (${isKW ? 'mediana' : 'media'} ${fx(val(top))}); más bajo: ${bottom} (${fx(val(bottom))}).`);
+    }
+    items.push({ tone: 'ok', title: L('Which groups differ', 'Qué grupos difieren'), text: txt });
+  } else if (!two && k > 2 && !sig) {
+    items.push({ tone: 'info', title: L('Which groups differ', 'Qué grupos difieren'), text: L('None: with a non-significant overall test, the pairwise comparisons are not interpreted (all groups share the letter a).', 'Ninguno: con un test global no significativo no se interpretan las comparaciones por pares (todos comparten la letra a).') });
+  }
+
+  // ---- limits
+  items.push({ tone: 'info', title: L('Keep in mind', 'Ten en cuenta'), text: L('Significant does not mean important: look at the size of the difference. Each row should be an independent biological replicate; repeated measures on the same plant are not independent.', 'Significativo no significa importante: mira el tamaño de la diferencia. Cada fila debe ser una réplica biológica independiente; medidas repetidas de la misma planta no lo son.') });
+  return { headline, items };
+}
