@@ -1,3 +1,4 @@
+import re
 # Browser tests: python3 tests/e2e.py   (serves docs/ itself on :8766)
 import subprocess, time, sys, os
 from playwright.sync_api import sync_playwright
@@ -146,8 +147,29 @@ try:
         pg.click('.nx[data-act="chart:violin"]'); pg.wait_for_selector('#results:not([hidden]) #plot svg', timeout=60000); pg.wait_for_timeout(300)
         check('guide button runs the analysis and opens the Violin chart', S_chart(pg) == 'violin', S_chart(pg))
         check('hero stats no longer mention server uploads', 'upload' not in pg.inner_text('.stats').lower() and 'servidor' not in pg.inner_text('.stats').lower())
+        # --- regressions found by the full audit ---
+        def load_paste(t, goal='one'):
+            pg.evaluate("document.querySelector('#paste').closest('details').open=true"); pg.fill('#paste', t); pg.click('#usepaste'); pg.wait_for_selector('#config:not([hidden])')
+            pg.click(f'label.goal:has(input[value={goal}])'); pg.evaluate('window.__whiskers.S.last=null'); pg.click('#run'); pg.wait_for_function('window.__whiskers.S.last!==null', timeout=60000); pg.wait_for_timeout(300)
+        OUT = "(()=>{const sv=document.querySelector('#plot svg'),sb=sv.getBoundingClientRect();return [...sv.querySelectorAll('text,circle,rect')].filter(e=>{const b=e.getBoundingClientRect();return b.width&&!e.closest('[clip-path]')&&(b.left<sb.left-2||b.top<sb.top-2||b.right>sb.right+2||b.bottom>sb.bottom+2)}).length})()"
+        load_paste('g\tv\nA very long genotype name number one that goes on\t5.1\nA very long genotype name number one that goes on\t5.9\nA very long genotype name number one that goes on\t5.5\nAnother very long genotype name number two here\t7.2\nAnother very long genotype name number two here\t7.9\nAnother very long genotype name number two here\t7.4')
+        bad = []
+        for ch in ['box', 'violin', 'bar', 'interval', 'density', 'ecdf', 'qq']:
+            pg.evaluate(f"document.querySelector('#charttabs [data-chart={ch}]').click()"); pg.wait_for_timeout(80)
+            if pg.evaluate(OUT): bad.append(ch)
+        check('very long group names stay inside every chart', not bad, bad)
+        pg.evaluate("document.querySelector('#charttabs [data-chart=qq]').click()")
+        check('Q-Q axis has no floating-point noise like 1e-17', not any(re.fullmatch(r'-?\d\.\d+e-1\d', t) for t in pg.evaluate("[...document.querySelectorAll('#plot svg text')].map(t=>t.textContent)")))
+        pg.evaluate("document.querySelector('#charttabs [data-chart=box]').click()"); pg.click('#editbtn') if pg.is_hidden('#editor') else None
+        pg.fill('#e_ymin', '8'); pg.fill('#e_ymax', '2'); pg.wait_for_timeout(150)
+        check('inverted Y range is swapped, not broken', pg.evaluate("document.querySelectorAll('#plot svg [data-tip]').length") > 0 and 'NaN' not in pg.inner_html('#plot'))
+        pg.fill('#e_ymin', '5'); pg.fill('#e_ymax', '5'); pg.wait_for_timeout(150)
+        check('equal Y min and max is ignored', 'NaN' not in pg.inner_html('#plot') and pg.evaluate("document.querySelectorAll('#plot svg .pt').length") > 0)
+        load_paste('g\tv\nAlpha\t5\nAlpha\t5\nAlpha\t5\nAlpha\t5\nBeta\t8.1\nBeta\t7.9\nBeta\t9.0\nBeta\t8.5\nGamma\t10\nGamma\t11\nGamma\t10.5\nGamma\t10.2')
+        t_ = pg.inner_text('#fourchecks') + pg.inner_text('#notes')
+        check('a group with zero variance never produces NA results', 'NA' not in re.findall(r'\bNA\b', t_) and 'p = —' not in t_, t_[:300])
         # long xlsx with second factor -> two-way
-        pg.set_input_files('#file', fx + '/long.xlsx'); pg.wait_for_selector('#config:not([hidden])')
+        pg.set_input_files('#file', fx + '/long.xlsx'); pg.wait_for_function("[...document.querySelectorAll('#f_value option')].some(o=>o.text==='Altura (cm)')", timeout=30000)
         pg.click('label.goal:has(input[value=two])'); pg.select_option('#f_f2', label='Tratamiento'); pg.select_option('#f_value', label='Altura (cm)')
         pg.click('#run'); pg.wait_for_function("document.querySelector('#tables').innerText.includes('Two-way')", timeout=60000)
         check('long.xlsx two-way ANOVA table', 'Two-way ANOVA' in pg.inner_text('#tables'), pg.inner_text('#tables')[:200])

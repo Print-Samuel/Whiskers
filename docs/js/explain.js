@@ -67,7 +67,7 @@ export function explain(j, ds, opts, lang, ctx) {
     // effect size
     if (!/Mann/.test(r.omnibus.name)) {
       let e, kind;
-      if (isKW) { e = Math.max(0, (r.omnibus.stat - k + 1) / (N - k)); kind = 'eps'; }
+      if (isKW) { e = Math.min(1, Math.max(0, r.omnibus.stat / (N - 1))); kind = 'eps'; }   // rank epsilon-squared = H / (N - 1)
       else { const gm = desc.reduce((s, d) => s + d.n * d.mean, 0) / N, ssb = desc.reduce((s, d) => s + d.n * (d.mean - gm) ** 2, 0), ssw = desc.reduce((s, d) => s + (d.n - 1) * d.sd ** 2, 0); e = ssb / (ssb + ssw); kind = 'eta'; }
       items.push({ tone: 'info', title: L('Size of the effect', 'Tamaño del efecto'), text: kind === 'eta'
         ? L(`${kind === 'eta' ? 'η²' : 'ε²'} = ${fx(e)}: the group explains about ${pct(e)}% of the variation in ${vn} (${sizeWord(e, false, kind)} effect).`, `η² = ${fx(e)}: el grupo explica alrededor del ${pct(e)}% de la variación de ${vn} (efecto ${sizeWord(e, true, kind)}).`)

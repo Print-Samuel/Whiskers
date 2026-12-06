@@ -2,24 +2,14 @@
 
 <img src="brand/logo.svg" width="72" align="left" alt="Whiskers logo"> Statistics for plant research, powered by R in your browser.
 
+Load your Excel or CSV data (or paste cells), say what you want to check, and get the assumption checks, the right test, post-hoc significance letters and interactive figures that show **every data point**. R 4.6 runs inside the page (WebR): your data never leaves your computer. Everything comes with the R code and an R Markdown file that reproduce the analysis. English and Spanish.
 
-Load your Excel data, pick the groups, and get the right test, the post-hoc letters and a box plot that shows **every data point**. R runs inside the page (WebR): your data never leaves your computer. Every analysis comes with the R code to reproduce it in R Markdown.
-
-**Status: early prototype.** The statistics core (base R, no dependencies) is tested; the web page and Excel import are still to be built.
-
-## What the core does today
-- Descriptives per group: n, mean, SD, SEM, 95% CI, median.
-- Assumption checks: Shapiro-Wilk on residuals, Levene (Brown-Forsythe).
-- Test choice: Welch t / Mann-Whitney for two groups; one-way ANOVA + Tukey, Welch ANOVA + Games-Howell, or Kruskal-Wallis + Dunn (Holm) for three or more.
-- Compact letters for all pairwise comparisons.
-- Box plot with all points, mean marker and letters (SVG).
-
-## Tests
-`npm install` once, then `npm test` (`node tests/run.mjs`) runs 17 checks inside WebR (R 4.6): agreement with base R, a published letter example, simulations of the error rate under no real difference, and input-error handling.
-
-## Not yet verified
-Behaviour inside a real browser, loading of extra R packages (ggplot2, emmeans) in WebR, Dunnett vs control, two-factor ANOVA, paired designs.
-
+## What it does
+- **Guided input:** Excel (several sheets, title rows), CSV/TSV (any separator, decimal comma, Excel-ES encodings) or pasted cells. Goal cards (compare groups, two factors, each group in its own column), live warnings when a column choice makes no sense (replicate numbers as values, text as values, same column twice…).
+- **Four checks before any test:** normality (Shapiro–Wilk on residuals), equal variances (Brown–Forsythe), sample size, and the test that follows.
+- **Tests:** Welch t or Mann–Whitney for two groups; one-way ANOVA + Tukey, Welch ANOVA + Games–Howell, or Kruskal–Wallis + Dunn (Holm) for three or more; two-way ANOVA (type III) with letters over the cells.
+- **Plain-language explanation** of your result, with effect sizes (η², rank ε²).
+- **Nine interactive charts** (box, violin, bars, intervals, density, ECDF, Q–Q, p-value heatmap, interaction) with tooltips, an editor (title, labels, colours, palette, sizes, Y range, group order/rename/hide), full screen with zoom, and named downloads (SVG, PNG at 1–4×, CSV, `whiskers.R`, R Markdown).
 
 ## Run it
 
@@ -33,8 +23,15 @@ Publish with GitHub Pages: Settings → Pages → branch `main`, folder `/docs`.
 
 ## Tests
 
-- `npm test` — import module, i18n completeness + 26 R tests in WebR (statistics checked against base R, published examples and FWER simulations).
-- `npm run test:e2e` — 85 browser tests in Chromium (needs `pip install playwright`): xlsx with title rows and two sheets, decimal-comma CSV, pasted cells, two-way ANOVA, every chart type, tooltips, column-choice warnings, hero layout at nine widths, downloads, EN/ES switch, errors.
+- `npm test` — import module, i18n completeness and 31 R tests in WebR (statistics against base R, published examples, statsmodels reference values for type III, FWER simulations).
+- `npm run test:e2e` — 90 browser tests in Chromium (`pip install playwright`): imports, two-way ANOVA, every chart, tooltips, warnings, editor, full screen, download dialog, layout at nine widths, EN/ES.
+- `python3 tests/audit/stats_audit.py` — cross-checks every test, post-hoc and assumption check against scipy / statsmodels / scikit-posthocs on random data (480 comparisons).
+- `python3 tests/audit/ui_audit.py` — every dataset type × test × chart × language: valid SVG, no NaN/undefined, no English left in Spanish, no overflow; saves the generated R code, and `node tests/audit/repro.mjs` runs it in WebR to confirm it reproduces the web results.
+- `python3 tests/audit/editor_audit.py` — every editor option on every chart, downloads, tooltips and mobile layout.
+- `python3 tests/cross_browser.py firefox|webkit` — smoke tests in Firefox and WebKit.
+
+## Known limits
+Safari itself is untested (WebKitGTK only). ggplot2/emmeans are not loaded (base R only). Dunnett vs control and paired designs are not implemented yet.
 
 ## Licence
 

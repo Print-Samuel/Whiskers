@@ -47,7 +47,7 @@ describe_groups <- function(y, g) {
 check_assumptions <- function(y, g) {
   g <- factor(g); r <- residuals(lm(y ~ g))
   dev <- abs(y - ave(y, g, FUN = median))                       # Brown-Forsythe = Levene centred on the median
-  lev <- tryCatch(anova(lm(dev ~ g))[["Pr(>F)"]][1], error = function(e) NA_real_)
+  lev <- if (min(table(g)) < 3) NA_real_ else tryCatch(anova(lm(dev ~ g))[["Pr(>F)"]][1], error = function(e) NA_real_)   # with 2 per group the deviations are identical: the test says nothing
   equal <- is.na(lev) || lev >= 0.05
   # With unequal variances the pooled residuals look heavy-tailed even when every group is normal,
   # so in that case normality is judged on residuals scaled by each group's own SD.
@@ -101,6 +101,11 @@ compare_groups <- function(data, y, group, alpha = 0.05, test = "auto") {
   if (min(cnt) < 5) notes <- c(notes, "Some groups have fewer than 5 observations: assumption checks have little power, read them with care.")
   desc <- describe_groups(d$y, d$g); asm <- check_assumptions(d$y, d$g)
   if (test == "auto") test <- if (k == 2) { if (asm$normal) "welch" else "kruskal" } else if (!asm$normal) "kruskal" else if (asm$equal_var) "anova" else "welch"
+  sds <- tapply(d$y, d$g, sd)
+  if (test %in% c("welch") && k > 2 && any(sds == 0)) {
+    test <- "kruskal"; notes <- c(notes, "At least one group has no variation at all (all its values are identical), so the Welch test cannot be computed. Kruskal-Wallis was used instead.")
+  }
+  if (all(sds == 0)) stop("All values inside every group are identical, so there is no variation to test.")
   if (k == 2 && test %in% c("anova", "welch")) test <- "welch"
   if (k == 2 && test == "kruskal") {
     w <- suppressWarnings(wilcox.test(y ~ g, data = d, exact = length(unique(d$y)) == nrow(d)))
@@ -130,6 +135,7 @@ compare_groups <- function(data, y, group, alpha = 0.05, test = "auto") {
     ord <- levels(d$g)[order(-tapply(rank(d$y), d$g, mean))]
     notes <- c(notes, "Kruskal-Wallis compares rank distributions, not means; it assumes similar shapes across groups.")
   }
+  if (!is.finite(omni$p)) stop("The test could not be computed with these data (a group probably has no variation).")
   pm <- pairs_to_matrix(pairs, levels(d$g))[ord, ord, drop = FALSE]
   lett <- cld_letters(pm, alpha)
   list(describe = desc[match(ord, desc$group), ], assumptions = asm, omnibus = omni, posthoc_method = post,
@@ -145,11 +151,18 @@ anova_two_way <- function(data, y, a, b, alpha = 0.05) {
   if (any(tab == 0)) stop("Some combinations of the two factors have no data, so the interaction cannot be estimated.")
   if (any(tab < 2)) stop("Every combination of the two factors needs at least 2 observations.")
   balanced <- length(unique(as.vector(tab))) == 1
-  s <- summary(aov(y ~ A * B, data = d))[[1]]
-  out <- data.frame(term = c(a, b, paste(a, b, sep = ":"), "Residuals"), df = s[["Df"]], ss = s[["Sum Sq"]], ms = s[["Mean Sq"]],
-                    F = s[["F value"]], p = s[["Pr(>F)"]], stringsAsFactors = FALSE)
+  # Type III sums of squares (sum-to-zero contrasts): same as the classic table when the design is balanced,
+  # and independent of the order of the factors when it is not (what GraphPad Prism and SPSS report).
+  mm <- model.matrix(~ A * B, data = d, contrasts.arg = list(A = "contr.sum", B = "contr.sum"))
+  asg <- attr(mm, "assign"); rss <- function(X) { f <- lm.fit(X, d$y); sum(f$residuals^2) }
+  rss_full <- rss(mm); df_res <- nrow(d) - ncol(mm)
+  ss <- sapply(1:3, function(k) rss(mm[, asg != k, drop = FALSE]) - rss_full)
+  dfs <- sapply(1:3, function(k) sum(asg == k))
+  Fv <- (ss / dfs) / (rss_full / df_res); pv <- stats::pf(Fv, dfs, df_res, lower.tail = FALSE)
+  out <- data.frame(term = c(a, b, paste(a, b, sep = ":"), "Residuals"), df = c(dfs, df_res), ss = c(ss, rss_full),
+                    ms = c(ss / dfs, rss_full / df_res), F = c(Fv, NA_real_), p = c(pv, NA_real_), stringsAsFactors = FALSE)
   notes <- character(0)
-  if (!balanced) notes <- c(notes, "Unbalanced design: sums of squares are sequential (type I), so the order of the factors can change the result.")
+  if (!balanced) notes <- c(notes, "Unbalanced design: Whiskers reports type III sums of squares (the usual choice in GraphPad Prism and SPSS).")
   if (!is.na(out$p[3]) && out$p[3] < alpha) notes <- c(notes, "The interaction is significant: read the effect of each factor within the other, not on its own.")
   cell <- data.frame(y = d$y, g = interaction(d$A, d$B, sep = " | ", drop = TRUE))
   cmp <- compare_groups(cell, "y", "g", alpha = alpha, test = "anova")

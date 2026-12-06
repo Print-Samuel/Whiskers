@@ -20,7 +20,7 @@ function applyLang() {
   document.documentElement.lang = lang; rc.setDec(lang === 'es' ? ',' : '.'); document.title = t('title'); $('metadesc').setAttribute('content', t('desc'));
   if (S.example) { S.sheets = [{ name: t('example_name'), data: exampleData() }]; S.ylab = t('example_y'); S.header = 0; S.info = analyzeTable(S.sheets[0].data, 0); S.layout = suggestLayout(S.info); }
   document.querySelectorAll('[data-i]').forEach(e => e.textContent = t(e.dataset.i));
-  $('lang').textContent = t('lang'); $('paste').placeholder = t('paste_ph');
+  $('lang').textContent = t('lang'); $('paste').placeholder = t('paste_ph'); $('paste').setAttribute('aria-label', t('paste_ph'));
   $('copymethods').textContent = t('copy'); $('copyr').textContent = t('copy');
   setR(rState);
   if (S.info) { renderForm(); renderPreview(); }
@@ -80,8 +80,8 @@ const isNumCol = c => c.kind === 'number' || c.kind === 'mixed';
 const kindLabel = c => c.id ? t('kind_id') : t('kind_' + c.kind);
 function samples(c) { const seen = []; for (const r of S.info.body) { const v = r[c.index]; if (v === null || v === '') continue; const x = v instanceof Date ? v.toISOString().slice(0, 10) : String(v); if (!seen.includes(x)) seen.push(x); if (seen.length >= 4) break; } return seen; }
 function colInfo(j) { const c = S.info.cols[j]; return c ? `<span class="kind ${c.id ? 'id' : c.kind}">${esc(kindLabel(c))}</span><span class="samp">${t('eg')} ${esc(samples(c).join(' · '))}</span>` : ''; }
-function colSelect(id, sel) { return `<select id="${id}">${S.info.cols.map(c => `<option value="${c.index}" ${sel === c.index ? 'selected' : ''}>${esc(c.name)}</option>`).join('')}</select>`; }
-function stepCard(n, q, hint, body) { return `<div class="stepcard"><span class="num">${n}</span><div class="sbody"><h4>${esc(q)}</h4><p class="hint">${esc(hint)}</p>${body}</div></div>`; }
+function colSelect(id, sel, n) { return `<select id="${id}" aria-labelledby="sq${n}">${S.info.cols.map(c => `<option value="${c.index}" ${sel === c.index ? 'selected' : ''}>${esc(c.name)}</option>`).join('')}</select>`; }
+function stepCard(n, q, hint, body) { return `<div class="stepcard"><span class="num">${n}</span><div class="sbody"><h4 id="sq${n}">${esc(q)}</h4><p class="hint">${esc(hint)}</p>${body}</div></div>`; }
 function defaultYlab() { return (S.layout.mode === 'long' && S.info.names[S.layout.value]) || t('y_default'); }
 function setGoal(g) {
   const info = S.info, num = info.cols.filter(c => isNumCol(c) && !c.id), txt = info.cols.filter(c => c.kind === 'text'); S.goal = g;
@@ -100,9 +100,9 @@ function renderForm() {
   if (goal === 'one' && txt.length >= 2) h += `<div class="suggest"><span>💡 ${esc(t('suggest_two').replace('{a}', txt[0].name).replace('{b}', txt[1].name))}</span><button type="button" class="pill small" id="sg_two">${t('suggest_two_yes')}</button></div>`;
   h += '</div><div class="stepcards">';
   if (goal !== 'wide') {
-    h += stepCard(1, t('q_group'), t('hint_group'), `<div class="selwrap">${colSelect('f_group', L.group)}</div><div class="colinfo" id="ci_group">${colInfo(L.group)}</div>`);
-    h += stepCard(2, t('q_value'), t('hint_value'), `<div class="selwrap">${colSelect('f_value', L.value)}</div><div class="colinfo" id="ci_value">${colInfo(L.value)}</div>`);
-    if (goal === 'two') h += stepCard(3, t('q_f2'), t('hint_f2'), `<div class="selwrap">${colSelect('f_f2', L.factor2)}</div><div class="colinfo" id="ci_f2">${colInfo(L.factor2)}</div>`);
+    h += stepCard(1, t('q_group'), t('hint_group'), `<div class="selwrap">${colSelect('f_group', L.group, 1)}</div><div class="colinfo" id="ci_group">${colInfo(L.group)}</div>`);
+    h += stepCard(2, t('q_value'), t('hint_value'), `<div class="selwrap">${colSelect('f_value', L.value, 2)}</div><div class="colinfo" id="ci_value">${colInfo(L.value)}</div>`);
+    if (goal === 'two') h += stepCard(3, t('q_f2'), t('hint_f2'), `<div class="selwrap">${colSelect('f_f2', L.factor2, 3)}</div><div class="colinfo" id="ci_f2">${colInfo(L.factor2)}</div>`);
   } else {
     h += stepCard(1, t('q_cols'), t('hint_cols'), '<div class="chips">' + info.cols.filter(isNumCol).map(c => `<label class="chip ${(L.cols || []).includes(c.index) ? 'on' : ''}"><input type="checkbox" class="f_col" value="${c.index}" ${(L.cols || []).includes(c.index) ? 'checked' : ''}><span>${esc(c.name)}</span>${c.id ? `<em>${esc(t('kind_id'))}</em>` : ''}</label>`).join('') + '</div>');
   }
@@ -279,7 +279,7 @@ function renderEditor() {
   const st = S.style, m = chartModel();
   const row = (id, label, input) => `<label class="er" for="${id}"><span>${label}</span>${input}</label>`;
   const sld = (id, label, min, max, step, v) => `<label class="er sl" for="${id}"><span>${label}<output>${v}</output></span><input type="range" id="${id}" min="${min}" max="${max}" step="${step}" value="${v}"></label>`;
-  const sec = (k, body) => `<section class="es"><h5>${t(k)}</h5>${body}</section>`;
+  const sec = (k, body) => `<section class="es"><p class="esh">${t(k)}</p>${body}</section>`;
   $('editbody').innerHTML =
     sec('sec_text', row('e_title', t('ed_title'), `<input type="text" id="e_title" value="${esc(st.title)}">`) + row('e_y', t('ylab'), `<input type="text" id="e_y" value="${esc(st.ylab ?? m.ylab)}">`) + row('e_x', t('ed_x'), `<input type="text" id="e_x" value="${esc(st.xlab ?? m.xlab)}">`) + sld('e_fs', t('ed_font'), 9, 18, 1, st.font)) +
     sec('sec_color', `<div class="colors">${row('e_pt', t('ed_ptcolor'), `<input type="color" id="e_pt" value="${st.ptColor}">`)}${row('e_fill', t('ed_fill'), `<input type="color" id="e_fill" value="${st.fill}">`)}</div>` + row('e_pal', t('ed_palette'), `<select id="e_pal">${Object.keys(PALS).map(k => `<option value="${k}" ${st.palette === k ? 'selected' : ''}>${t('pal_' + k)}</option>`).join('')}</select>`) + sld('e_po', t('ed_popacity'), 0.2, 1, 0.05, st.popacity)) +
@@ -370,7 +370,7 @@ async function copy(id, btn) { try { await navigator.clipboard.writeText($(id).t
 
 // ---------- wiring ----------
 $('lang').onclick = () => { lang = lang === 'en' ? 'es' : 'en'; try { localStorage.setItem('wh_lang', lang); } catch {} applyLang(); };
-$('file').onchange = e => e.target.files[0] && loadFile(e.target.files[0]);
+$('file').onchange = e => { const f = e.target.files[0]; if (f) loadFile(f); e.target.value = ''; };   // reset so choosing the same file again (after editing it) still fires
 const drop = $('drop');
 ['dragenter', 'dragover'].forEach(ev => drop.addEventListener(ev, e => { e.preventDefault(); drop.classList.add('over'); }));
 ['dragleave', 'drop'].forEach(ev => drop.addEventListener(ev, e => { e.preventDefault(); drop.classList.remove('over'); }));

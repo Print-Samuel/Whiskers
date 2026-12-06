@@ -22,7 +22,7 @@ function fivenum(a) { const x = [...a].sort((p, q) => p - q), n = x.length, n4 =
 function niceTicks(lo, hi, count = 6) {
   if (lo === hi) { lo -= 1; hi += 1; }
   const raw = (hi - lo) / count, mag = 10 ** Math.floor(Math.log10(raw)), f = raw / mag, step = (f < 1.5 ? 1 : f < 3 ? 2 : f < 7 ? 5 : 10) * mag;
-  const t = []; for (let v = Math.ceil(lo / step) * step; v <= hi + step * 1e-9; v += step) t.push(+v.toPrecision(12));
+  const t = []; for (let i = Math.ceil(lo / step - 1e-9); i * step <= hi + step * 1e-9; i++) { const v = i * step; t.push(Math.abs(v) < step * 1e-6 ? 0 : +v.toPrecision(12)); }
   return { ticks: t, step };
 }
 function kde(vals, from, to, m = 80) {
@@ -44,17 +44,19 @@ const seeded = s => () => (s = (s * 16807) % 2147483647) / 2147483647;
 
 export function drawChart(type, M, o) {
   const tx = TX[o.lang === 'es' ? 'es' : 'en'], dec = x => o.lang === 'es' ? String(x).replace('.', ',') : String(x);
-  const fmt = v => v == null || !isFinite(v) ? '—' : dec(Math.abs(v) >= 1000 ? v.toFixed(0) : +v.toPrecision(4));
+  const fmt = v => v == null || !isFinite(v) ? '—' : dec(v !== 0 && (Math.abs(v) < 1e-3 || Math.abs(v) >= 1e6) ? v.toExponential(3).replace(/\.?0+e/, 'e').replace('e+', 'e') : Math.abs(v) >= 1000 ? v.toFixed(0) : +v.toPrecision(4));
   const ST = { ...DEFAULT_STYLE, ...(o.style || {}) }, H = ST.height, MT = 28 + (ST.title ? 26 : 0), FS = ST.font, PAL = PALS[ST.palette] || PALS.whiskers, PK = ST.psize / 4.2;
   let clipped = false;
-  const G = M.groups, k = G.length, MB = k > 5 || G.some(g => g.name.length > 9) ? 96 : 70, pw = W - ML - MR, ph = H - MT - MB;
+  const G = M.groups, k = G.length, longest = Math.min(22, Math.max(...G.map(g => g.name.length))), ROT = k > 5 || longest > 9, MB = ROT ? Math.round(24 + longest * ST.font * 0.6 * 0.58 + ST.font) : 70, pw = W - ML - MR, ph = H - MT - MB;
   const all = G.flatMap(g => g.vals), vmin = Math.min(...all), vmax = Math.max(...all);
   let s = `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 ${W} ${H}" width="${W}" height="${H}" class="chart" font-family="${FONT}"><rect width="${W}" height="${H}" fill="#fff"/>` + (ST.title ? `<text x="${W / 2}" y="22" text-anchor="middle" font-size="${FS + 4}" font-weight="700" fill="#0a0a0a">${esc(ST.title)}</text>` : '');
   const clipOpen = () => { s += `<defs><clipPath id="pa"><rect x="${ML}" y="${MT - 4}" width="${pw}" height="${ph + 4}"/></clipPath></defs><g clip-path="url(#pa)">`; clipped = true; };
+  const short = (str, n) => { str = String(str); return str.length > n ? str.slice(0, Math.max(1, n - 1)) + '…' : str; };
+  const lab = (str, n) => short(str, n) === str ? esc(str) : `${esc(short(str, n))}<title>${esc(str)}</title>`;
   const text = (x, y, str, extra = '') => `<text x="${x}" y="${y}" font-size="${FS}" ${/fill=/.test(extra) ? '' : 'fill="#444" '}${extra}>${esc(str)}</text>`;
   const tip = (lines, g) => `data-tip="${esc(lines.join('\n'))}"${g != null ? ` data-g="${esc(g)}"` : ''}`;
   const yAxis = (lo, hi, label, ticksOnly) => {
-    lo = ST.ymin ?? lo; hi = ST.ymax ?? hi; if (!(hi > lo)) hi = lo + 1;
+    let a = ST.ymin, b = ST.ymax; if (a != null && b != null) { if (a > b) [a, b] = [b, a]; else if (a === b) a = b = null; } lo = a ?? lo; hi = b ?? hi; if (!(hi > lo)) hi = lo + 1;
     const { ticks } = niceTicks(lo, hi), d0 = Math.min(lo, ticks[0]), d1 = Math.max(hi, ticks[ticks.length - 1]), sy = v => MT + ph * (1 - (v - d0) / (d1 - d0));
     ticks.forEach(t => { s += `<line x1="${ML}" x2="${W - MR}" y1="${sy(t)}" y2="${sy(t)}" stroke="#ececec"/>` + text(ML - 8, sy(t) + 4, fmt(t), 'text-anchor="end"'); });
     s += `<line x1="${ML}" x2="${ML}" y1="${MT}" y2="${MT + ph}" stroke="#222"/><line x1="${ML}" x2="${W - MR}" y1="${MT + ph}" y2="${MT + ph}" stroke="#222"/>`;
@@ -63,8 +65,9 @@ export function drawChart(type, M, o) {
   };
   const bandX = i => ML + pw * (i + 0.5) / k, bw = pw / k;
   const catAxis = () => G.forEach((g, i) => {
-    const x = bandX(i), rot = MB > 80;
-    s += rot ? `<text transform="translate(${x} ${MT + ph + 14}) rotate(-35)" text-anchor="end" font-size="${FS}" fill="#222">${esc(g.name)}</text>` : text(x, MT + ph + 18, g.name, 'text-anchor="middle" fill="#222"');
+    const x = bandX(i), rot = ROT;
+    const maxc = rot ? Math.max(6, Math.min(22, Math.floor((x - 6) / (FS * 0.49)))) : Math.max(4, Math.floor(bw / (FS * 0.58)));
+    s += `<text ${rot ? `transform="translate(${x} ${MT + ph + 14}) rotate(-35)" text-anchor="end"` : `x="${x}" y="${MT + ph + 18}" text-anchor="middle"`} font-size="${FS}" fill="#222">${lab(g.name, maxc)}</text>`;
   }) || (s += `<text x="${ML + pw / 2}" y="${H - 8}" text-anchor="middle" font-size="${FS + 1}" fill="#222">${esc(M.xlab)}</text>`);
   const letterTip = g => g.letter ? [`${tx.letter} ${g.letter}`, `${tx.shared}: ${G.filter(h => h !== g && h.letter && [...g.letter].some(c => h.letter.includes(c))).map(h => h.name).join(', ') || tx.none}`] : [];
   const letterMark = (g, i, ytop) => g.letter && ST.letters ? `<text x="${bandX(i)}" y="${ytop - 8}" text-anchor="middle" font-size="${FS + 5}" font-weight="800" fill="#0a0a0a" ${tip([g.name, ...letterTip(g)], g.name)}>${esc(g.letter)}</text>` : '';
@@ -133,7 +136,7 @@ export function drawChart(type, M, o) {
     s += legend(G, tx, false, true);
   } else if (type === 'heatmap') {
     const P = {}; (M.pairs || []).forEach(x => { P[x.a + '\u0001' + x.b] = x; P[x.b + '\u0001' + x.a] = { ...x, diff: x.diff == null ? null : -x.diff }; });
-    const cs = Math.min(70, Math.min(pw, ph - 10) / k), x0 = ML + (pw - cs * k) / 2, y0 = MT + 8;
+    const cs = Math.min(70, Math.min(pw, ph - 10) / k), x0 = ML + (pw - cs * k) / 2, y0 = MT + 8, hl = Math.max(4, Math.min(16, Math.floor((x0 - 10) / (FS * 0.58))));
     const col = p => p == null ? '#f4f4f5' : p < 0.001 ? '#e8112d' : p < 0.01 ? '#f0586b' : p < o.alpha ? '#f9a6b0' : '#f4f4f5';
     G.forEach((gi, i) => G.forEach((gj, j) => { const x = x0 + j * cs, y = y0 + i * cs;
       if (i === j) { s += `<rect x="${x}" y="${y}" width="${cs}" height="${cs}" fill="#fff" stroke="#e4e4e7"/>`; return; }
@@ -141,12 +144,12 @@ export function drawChart(type, M, o) {
       const stars = pv < 0.001 ? '***' : pv < 0.01 ? '**' : pv < o.alpha ? '*' : 'ns';
       s += `<g data-g="${esc(gi.name)}"><rect x="${x}" y="${y}" width="${cs}" height="${cs}" fill="${col(pv)}" stroke="#fff" stroke-width="2" rx="4" ${tip([`${gi.name} vs ${gj.name}`, `${tx.padj}: ${pv < 0.001 ? '< ' + dec('0.001') : fmt(pv)} (${pv < o.alpha ? tx.sig : tx.ns})`, p.diff == null ? '' : `${tx.diff}: ${fmt(p.diff)}`].filter(Boolean), gi.name)}/>` +
         `<text x="${x + cs / 2}" y="${y + cs / 2 + 5}" text-anchor="middle" font-size="${stars === 'ns' ? FS : FS + 4}" font-weight="700" fill="${pv < 0.01 ? '#fff' : '#222'}" pointer-events="none">${stars}</text></g>`; }));
-    G.forEach((g, i) => { s += text(x0 - 8, y0 + i * cs + cs / 2 + 4, g.name, 'text-anchor="end" fill="#222"') + `<text transform="translate(${x0 + i * cs + cs / 2} ${y0 + k * cs + 14}) rotate(-35)" text-anchor="end" font-size="${FS}" fill="#222">${esc(g.name)}</text>`; });
+    G.forEach((g, i) => { s += text(x0 - 8, y0 + i * cs + cs / 2 + 4, short(g.name, hl), 'text-anchor="end" fill="#222"') + `<text transform="translate(${x0 + i * cs + cs / 2} ${y0 + k * cs + 14}) rotate(-35)" text-anchor="end" font-size="${FS}" fill="#222">${lab(g.name, Math.min(16, Math.max(6, Math.floor((x0 + i * cs + cs / 2 - 6) / (FS * 0.49)))))}</text>`; });
   } else if (type === 'interaction') {
     const A = M.levelsA, B = M.levelsB, cell = (a, b) => { const g = G.find(x => (x.key ?? x.name) === a + ' | ' + b); return g; };
     const means = []; B.forEach(b => A.forEach(a => { const g = cell(a, b); if (g) means.push(g.mean - g.sem, g.mean + g.sem); }));
     const [lo, hi] = rangePad(Math.min(...means), Math.max(...means), false), sy = yAxis(lo, hi, M.ylab), sx = i => ML + pw * (i + 0.5) / A.length;
-    A.forEach((a, i) => { s += text(sx(i), MT + ph + 18, a, 'text-anchor="middle" fill="#222"'); }); clipOpen();
+    A.forEach((a, i) => { s += text(sx(i), MT + ph + 18, short(a, Math.max(4, Math.floor(pw / A.length / (FS * 0.58)))), 'text-anchor="middle" fill="#222"'); }); clipOpen();
     s += `<text x="${ML + pw / 2}" y="${H - 8}" text-anchor="middle" font-size="${FS + 1}" fill="#222">${esc(M.nameA)}</text>`;
     B.forEach((b, bi) => { const c = PAL[bi % PAL.length], pts = A.map((a, i) => ({ g: cell(a, b), i })).filter(p => p.g);
       s += `<polyline points="${pts.map(p => `${sx(p.i)},${sy(p.g.mean)}`).join(' ')}" fill="none" stroke="${c}" stroke-width="2.4" data-g="${esc(b)}"/>`;
@@ -157,7 +160,7 @@ export function drawChart(type, M, o) {
   return s + (clipped ? '</g>' : '') + '</svg>';
 
   function legend(Gs, tx2, bottomRight, left) {
-    const wmax = 8 + 7 * Math.max(...Gs.map(g => g.name.length)), x = left ? ML + 14 : W - MR - wmax - 10, y0 = bottomRight ? MT + ph - 18 * Gs.length - 6 : MT + 8;
-    return `<g font-size="${FS}">${Gs.map((g, i) => `<g data-g="${esc(g.name)}" transform="translate(${x} ${y0 + i * 18})"><rect x="-4" y="-12" width="${wmax + 14}" height="18" fill="#fff" fill-opacity=".001" ${tip([g.name, `n = ${g.n}`, `${tx.mean}: ${fmt(g.mean)}`], g.name)}/><circle cx="4" cy="-3" r="5" fill="${PAL[i % PAL.length]}"/><text x="14" y="1" fill="#222">${esc(g.name)}</text></g>`).join('')}</g>`;
+    const wmax = 8 + FS * 0.62 * Math.min(20, Math.max(...Gs.map(g => g.name.length))), x = left ? ML + 14 : W - MR - wmax - 10, y0 = bottomRight ? MT + ph - 18 * Gs.length - 6 : MT + 8;
+    return `<g font-size="${FS}">${Gs.map((g, i) => `<g data-g="${esc(g.name)}" transform="translate(${x} ${y0 + i * 18})"><rect x="-4" y="-12" width="${wmax + 14}" height="18" fill="#fff" fill-opacity=".001" ${tip([g.name, `n = ${g.n}`, `${tx.mean}: ${fmt(g.mean)}`], g.name)}/><circle cx="4" cy="-3" r="5" fill="${PAL[i % PAL.length]}"/><text x="14" y="1" fill="#222">${lab(g.name, 20)}</text></g>`).join('')}</g>`;
   }
 }

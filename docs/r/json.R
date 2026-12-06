@@ -7,12 +7,17 @@ wh_json <- function(x) {
   }
   atom <- function(v) {
     if (is.factor(v)) v <- as.character(v)
-    if (is.character(v)) return(ifelse(is.na(v), "null", vapply(v, esc, "")))
+    if (is.character(v)) { r <- rep("null", length(v)); ok <- !is.na(v); r[ok] <- esc(v[ok]); return(r) }
     if (is.logical(v)) return(ifelse(is.na(v), "null", ifelse(v, "true", "false")))
     v <- as.numeric(v); ifelse(is.na(v) | !is.finite(v), "null", sprintf("%.15g", v))
   }
   if (is.null(x)) return("null")
-  if (is.data.frame(x)) return(paste0("[", paste(vapply(seq_len(nrow(x)), function(i) wh_json(as.list(x[i, , drop = FALSE])), ""), collapse = ","), "]"))
+  if (is.data.frame(x)) {   # column-wise and vectorised: row-by-row is far too slow for thousands of pairwise rows
+    if (nrow(x) == 0) return("[]")
+    keys <- vapply(names(x), esc, ""); cols <- lapply(x, atom)
+    rows <- do.call(paste, c(unname(Map(function(k, v) paste0(k, ":", v), keys, cols)), sep = ","))
+    return(paste0("[", paste0("{", rows, "}", collapse = ","), "]"))
+  }
   if (is.list(x)) {
     nm <- names(x)
     if (!is.null(nm) && all(nzchar(nm))) return(paste0("{", paste0(vapply(nm, esc, ""), ":", vapply(x, wh_json, ""), collapse = ","), "}"))

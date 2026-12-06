@@ -76,16 +76,23 @@ export function analyzeTable(rows, headerRow = guessHeaderRow(rows)) {
     }
     const filled = nNum + nText; let kind = 'empty';
     if (filled > 0) kind = nNum / filled >= 0.8 ? 'number' : (nNum === 0 ? 'text' : (nText / filled >= 0.8 ? 'text' : 'mixed'));
-    return { index: j, name, kind, nNum, nText, nEmpty, bad, id: looksLikeId(name, body.map(r => toNumber(r[j])), kind) };
+    const uniq = new Set(body.map(r => r[j]).filter(v => toNumber(v) !== null).map(v => v instanceof Date ? +v : cellText(v))).size, date = filled > 0 && body.filter(r => r[j] instanceof Date).length >= 0.8 * filled;
+    return { index: j, name, kind, nNum, nText, nEmpty, bad, uniq, date, id: looksLikeId(name, body.map(r => toNumber(r[j])), kind) };
   });
   return { headerRow, names, cols, body, nRows: body.length };
 }
 
 export function suggestLayout(info) {
-  const isNum = c => c.kind === 'number' || c.kind === 'mixed';
-  const num = info.cols.filter(c => isNum(c) && !c.id).concat(info.cols.filter(c => isNum(c) && c.id)), txt = info.cols.filter(c => c.kind === 'text');
+  const isNum = c => c.kind === 'number' || c.kind === 'mixed', n = info.nRows;
+  const num = info.cols.filter(c => isNum(c) && !c.id).concat(info.cols.filter(c => isNum(c) && c.id));
+  // a text column that repeats (WT, WT, WT, mutA...) makes the best group; dates and one-value-per-row columns do not
+  const txtAll = info.cols.filter(c => c.kind === 'text' && !c.date), txt = txtAll.filter(c => c.uniq <= 0.7 * n).concat(txtAll.filter(c => c.uniq > 0.7 * n));
   if (txt.length >= 1 && num.length >= 1) return { mode: 'long', group: txt[0].index, value: num[0].index, factor2: null };
-  if (num.length >= 2 && txt.length === 0) return { mode: 'wide', cols: info.cols.filter(c => isNum(c) && !c.id).map(c => c.index) };
+  // numbers used as group labels (dose 0, 10, 50): few repeated levels next to a column of continuous measurements
+  const balanced = c => { const m = new Map(); info.body.forEach(r => { const v = toNumber(r[c.index]); if (v !== null && !Number.isNaN(v)) m.set(v, (m.get(v) || 0) + 1); }); return new Set(m.values()).size === 1; };
+  const levels = info.cols.filter(c => isNum(c) && !c.id && c.uniq >= 2 && c.uniq <= 8 && c.uniq <= n / 2 && balanced(c)), meas = info.cols.filter(c => isNum(c) && !c.id && c.uniq >= 0.5 * n);
+  if (levels.length >= 1 && meas.length >= 1 && levels[0].index !== meas[0].index) return { mode: 'long', group: levels[0].index, value: meas[0].index, factor2: null };
+  if (num.length >= 2 && txtAll.length === 0) return { mode: 'wide', cols: info.cols.filter(c => isNum(c) && !c.id).map(c => c.index) };
   return { mode: 'none' };
 }
 

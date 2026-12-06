@@ -77,8 +77,27 @@ if (grepl('two groups', e1) && grepl('at least 2', e2)) 'OK' else paste(e1, '|',
 await t('Text and blanks in the data column are dropped and reported (Excel-like input)', `
 d <- data.frame(y = c('1.2','1.4','n/a','1.1','2.5','2.7','',' 2.9','2.6'), g = c(rep('a', 4), rep('b', 5)), stringsAsFactors = FALSE)
 r <- compare_groups(d, 'y', 'g'); if (any(grepl('not numbers', r$notes)) && sum(r$describe$n) == 7) 'OK' else paste(sum(r$describe$n), paste(r$notes, collapse = '|'))`);
-await t('Identical values in every group do not crash', `
-d <- data.frame(y = rep(5, 12), g = rep(c('a','b','c'), each = 4)); r <- compare_groups(d, 'y', 'g'); 'OK'`);
+await t('Identical values in every group give a clear error, not NA results', `
+d <- data.frame(y = rep(5, 12), g = rep(c('a','b','c'), each = 4)); r <- tryCatch(compare_groups(d, 'y', 'g'), error = function(e) conditionMessage(e))
+if (is.character(r) && grepl('identical', r)) 'OK' else 'no clear error'`);
+await t('A group with zero variance: Welch falls back to Kruskal-Wallis with a note (no NA p)', `
+d <- data.frame(y = c(5,5,5,5, 8.1,7.9,9.0,8.5, 10,11,10.5,10.2), g = rep(c('a','b','c'), each = 4)); r <- compare_groups(d, 'y', 'g', test = 'welch')
+if (is.finite(r$omnibus$p) && grepl('Kruskal', r$omnibus$name) && any(grepl('no variation', r$notes))) 'OK' else paste(r$omnibus$name, r$omnibus$p)`);
+await t('Two per group: Brown-Forsythe is not reported (identical deviations make it meaningless)', `
+d <- data.frame(y = c(1.2,1.5,2.1,2.4,3.3,3.9), g = rep(c('a','b','c'), each = 2)); r <- compare_groups(d, 'y', 'g')
+if (is.na(r$assumptions$levene_p) && isTRUE(r$assumptions$equal_var)) 'OK' else r$assumptions$levene_p`);
+await t('Two-way unbalanced: type III F and p equal statsmodels (A 71.889, B 14.957, A:B 41.599)', `
+d <- data.frame(A = rep(c('a','b','c'), c(8,8,7)), B = c(rep('x',5), rep('y',3), rep('x',2), rep('y',6), rep('x',4), rep('y',3)),
+  v = c(4.1,5.2,4.8,5.5,4.9, 6.1,6.8,6.4, 5.0,5.4, 7.9,8.4,7.7,8.8,8.1,7.5, 9.1,9.9,9.4,10.2, 7.1,7.9,8.3))
+r <- anova_two_way(d, 'v', 'A', 'B'); F <- r$table$F[1:3]; p <- r$table$p[1:3]
+ok <- abs(F[1] - 71.88918683993121) < 1e-6 && abs(F[2] - 14.957013976246527) < 1e-6 && abs(F[3] - 41.598613585987515) < 1e-6 &&
+  abs(p[1] / 5.080201815794237e-09 - 1) < 1e-5 && abs(p[2] / 0.0012360290461597139 - 1) < 1e-5 && abs(p[3] / 2.82840994001525e-07 - 1) < 1e-5 && !r$balanced
+if (ok) 'OK' else paste(F, collapse = ' ')`);
+await t('Two-way type III is independent of factor order when unbalanced', `
+d <- data.frame(A = rep(c('a','b','c'), c(8,8,7)), B = c(rep('x',5), rep('y',3), rep('x',2), rep('y',6), rep('x',4), rep('y',3)),
+  v = c(4.1,5.2,4.8,5.5,4.9, 6.1,6.8,6.4, 5.0,5.4, 7.9,8.4,7.7,8.8,8.1,7.5, 9.1,9.9,9.4,10.2, 7.1,7.9,8.3))
+r1 <- anova_two_way(d, 'v', 'A', 'B'); r2 <- anova_two_way(d, 'v', 'B', 'A')
+if (abs(r1$table$F[1] - r2$table$F[2]) < 1e-9 && abs(r1$table$F[2] - r2$table$F[1]) < 1e-9 && abs(r1$table$F[3] - r2$table$F[3]) < 1e-9) 'OK' else 'order matters'`);
 // 4b. two-factor ANOVA
 await t('Two-way ANOVA (ToothGrowth) equals base R aov and the published F values (15.572, 92.000, 4.107)', `
 d <- ToothGrowth; d$dose <- factor(d$dose); r <- anova_two_way(d, 'len', 'supp', 'dose'); s <- summary(aov(len ~ supp * dose, d))[[1]]
