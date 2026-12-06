@@ -1,6 +1,7 @@
-# Jitter
+# Whiskers
 
-Statistics for plant research, powered by R in your browser.
+<img src="brand/logo.svg" width="72" align="left" alt="Whiskers logo"> Statistics for plant research, powered by R in your browser.
+
 
 Load your Excel data, pick the groups, and get the right test, the post-hoc letters and a box plot that shows **every data point**. R runs inside the page (WebR): your data never leaves your computer. Every analysis comes with the R code to reproduce it in R Markdown.
 

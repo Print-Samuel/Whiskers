@@ -1,0 +1,27 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 840 270" width="1260" height="405">
+  <rect width="840" height="270" fill="#ffffff"/>
+  <!-- A: boxplot glyph inside a stamp-like box -->
+  <g transform="translate(40,30)">
+    <rect x="0" y="0" width="200" height="200" rx="36" fill="#fff" stroke="#0a0a0a" stroke-width="10"/>
+    <line x1="100" y1="34" x2="100" y2="74" stroke="#0a0a0a" stroke-width="9" stroke-linecap="round"/>
+    <line x1="76" y1="34" x2="124" y2="34" stroke="#0a0a0a" stroke-width="9" stroke-linecap="round"/>
+    <rect x="52" y="74" width="96" height="58" rx="6" fill="#f2f2f2" stroke="#0a0a0a" stroke-width="9"/>
+    <line x1="52" y1="102" x2="148" y2="102" stroke="#e8112d" stroke-width="9"/>
+    <line x1="100" y1="132" x2="100" y2="166" stroke="#0a0a0a" stroke-width="9" stroke-linecap="round"/>
+    <line x1="76" y1="166" x2="124" y2="166" stroke="#0a0a0a" stroke-width="9" stroke-linecap="round"/>
+    <circle cx="36" cy="92" r="7" fill="#e8112d"/><circle cx="164" cy="116" r="7" fill="#e8112d"/><circle cx="30" cy="140" r="7" fill="#e8112d"/><circle cx="170" cy="70" r="7" fill="#e8112d"/>
+  </g>
+  <text x="140" y="258" font-family="Inter,Arial,sans-serif" font-size="18" fill="#666" text-anchor="middle">A · the box plot as the mark</text>
+  <!-- B: W made of whiskers with caps inside the box -->
+  <g transform="translate(300,30)">
+    <rect x="0" y="0" width="200" height="200" rx="36" fill="#fff" stroke="#0a0a0a" stroke-width="10"/>
+    <polyline points="38,62 69,152 100,92 131,152 162,62" fill="none" stroke="#0a0a0a" stroke-width="14" stroke-linecap="round" stroke-linejoin="round"/>
+    <line x1="22" y1="62" x2="54" y2="62" stroke="#0a0a0a" stroke-width="9" stroke-linecap="round"/>
+    <line x1="146" y1="62" x2="178" y2="62" stroke="#0a0a0a" stroke-width="9" stroke-linecap="round"/>
+    <line x1="84" y1="92" x2="116" y2="92" stroke="#0a0a0a" stroke-width="9" stroke-linecap="round"/>
+    <circle cx="69" cy="152" r="8" fill="#e8112d"/><circle cx="131" cy="152" r="8" fill="#e8112d"/>
+  </g>
+  <text x="400" y="258" font-family="Inter,Arial,sans-serif" font-size="18" fill="#666" text-anchor="middle">B · a W drawn with whiskers</text>
+  <!-- C: wordmark -->
+  <text x="540" y="142" font-family="Inter,Arial,sans-serif" font-weight="800" font-size="46" letter-spacing="-2" fill="#0a0a0a">Whiskers<tspan fill="#e8112d">.</tspan></text>
+</svg>
