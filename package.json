@@ -4,6 +4,11 @@
   "private": true,
   "description": "Statistics for plant research, powered by R in your browser.",
   "type": "module",
-  "scripts": { "test": "node tests/run.mjs" },
-  "dependencies": { "webr": "0.6.1" }
+  "scripts": {
+    "test": "node tests/import.test.mjs && node tests/run.mjs"
+  },
+  "dependencies": {
+    "read-excel-file": "^9.3.24",
+    "webr": "0.6.1"
+  }
 }

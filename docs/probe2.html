@@ -1,0 +1,12 @@
+<!doctype html><meta charset="utf-8"><input type="file" id="f"><pre id="out"></pre>
+<script src="./read-excel-file.min.js"></script>
+<script>
+document.getElementById('f').addEventListener('change', async e => {
+  const out = document.getElementById('out'); const lib = window.readXlsxFile || window.ReadExcelFile || window.readExcelFile;
+  try {
+    out.textContent = 'globals: ' + Object.keys(window).filter(k => /excel/i.test(k)).join(',') + '\n';
+    const r = await (lib.default || lib)(e.target.files[0]);
+    out.textContent += JSON.stringify(r).slice(0, 700);
+  } catch (err) { out.textContent += 'ERR ' + err + '\n' + Object.keys(lib || {}).join(','); }
+});
+</script>

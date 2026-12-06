@@ -1,0 +1,113 @@
+// Whiskers - turning whatever the user loads (xlsx sheet, csv, text pasted from Excel) into a clean data set.
+// Pure functions, no DOM: they run in the page and in Node tests.
+
+export function parseDelimited(text) {
+  text = String(text).replace(/^﻿/, '');
+  const lines = text.split(/\r\n|\n|\r/).filter(l => l.trim() !== '').slice(0, 12);
+  const count = (l, d) => { let n = 0, q = false; for (const ch of l) { if (ch === '"') q = !q; else if (ch === d && !q) n++; } return n; };
+  let delim = '\t', best = -1;
+  for (const d of ['\t', ';', ',']) {
+    const c = lines.map(l => count(l, d)); const ok = c.length > 0 && c.every(x => x === c[0]) && c[0] > 0;
+    const score = ok ? c[0] + 1000 : Math.min(...c.length ? c : [0]);
+    if (score > best) { best = score; delim = d; }
+  }
+  const rows = []; let row = [], cell = '', q = false;
+  const push = () => { row.push(cell); cell = ''; };
+  for (let i = 0; i < text.length; i++) {
+    const ch = text[i];
+    if (q) { if (ch === '"') { if (text[i + 1] === '"') { cell += '"'; i++; } else q = false; } else cell += ch; }
+    else if (ch === '"' && cell === '') q = true;
+    else if (ch === delim) push();
+    else if (ch === '\n' || ch === '\r') { if (ch === '\r' && text[i + 1] === '\n') i++; push(); rows.push(row); row = []; }
+    else cell += ch;
+  }
+  if (cell !== '' || row.length) { push(); rows.push(row); }
+  return rows.filter(r => r.some(c => String(c).trim() !== ''));
+}
+
+// number | null (empty) | NaN (text that is not a number). Accepts decimal commas and 1.234,5 style.
+export function toNumber(v) {
+  if (v === null || v === undefined) return null;
+  if (typeof v === 'number') return Number.isFinite(v) ? v : NaN;
+  if (typeof v === 'boolean') return NaN;
+  if (v instanceof Date) return NaN;
+  let s = String(v).replace(/[  ]/g, ' ').trim();
+  if (s === '') return null;
+  if (/^[+-]?\d{1,3}(\.\d{3})+,\d+$/.test(s)) s = s.replace(/\./g, '').replace(',', '.');
+  else if (/^[+-]?\d+,\d+([eE][+-]?\d+)?$/.test(s)) s = s.replace(',', '.');
+  else if (!/^[+-]?(\d+\.?\d*|\.\d+)([eE][+-]?\d+)?$/.test(s)) return NaN;
+  const x = Number(s); return Number.isFinite(x) ? x : NaN;
+}
+
+export function cellText(v) {
+  if (v === null || v === undefined) return '';
+  if (v instanceof Date) return v.toISOString().slice(0, 10);
+  if (typeof v === 'number') return Number.isInteger(v) ? String(v) : String(Number(v.toPrecision(12)));
+  return String(v).trim();
+}
+
+export function guessHeaderRow(rows) {
+  const filled = r => r.filter(c => cellText(c) !== '').length;
+  for (let i = 0; i < Math.min(rows.length, 30); i++) if (filled(rows[i]) >= 2) return i;
+  for (let i = 0; i < rows.length; i++) if (filled(rows[i]) >= 1) return i;
+  return 0;
+}
+
+export function analyzeTable(rows, headerRow = guessHeaderRow(rows)) {
+  const width = Math.max(0, ...rows.slice(headerRow).map(r => r.length));
+  const head = rows[headerRow] || [], seen = {};
+  const names = Array.from({ length: width }, (_, j) => {
+    let n = cellText(head[j]) || `Column ${j + 1}`; if (seen[n]) n = `${n} (${++seen[n]})`; else seen[n] = 1; return n;
+  });
+  const body = rows.slice(headerRow + 1).map(r => Array.from({ length: width }, (_, j) => r[j] ?? null));
+  const cols = names.map((name, j) => {
+    let nNum = 0, nText = 0, nEmpty = 0; const bad = [];
+    for (const r of body) {
+      const v = r[j], x = toNumber(v);
+      if (x === null) nEmpty++; else if (Number.isNaN(x)) { nText++; if (bad.length < 3) bad.push(cellText(v)); } else nNum++;
+    }
+    const filled = nNum + nText; let kind = 'empty';
+    if (filled > 0) kind = nNum / filled >= 0.8 ? 'number' : (nNum === 0 ? 'text' : (nText / filled >= 0.8 ? 'text' : 'mixed'));
+    return { index: j, name, kind, nNum, nText, nEmpty, bad };
+  });
+  return { headerRow, names, cols, body, nRows: body.length };
+}
+
+export function suggestLayout(info) {
+  const num = info.cols.filter(c => c.kind === 'number' || c.kind === 'mixed'), txt = info.cols.filter(c => c.kind === 'text');
+  if (txt.length >= 1 && num.length >= 1) return { mode: 'long', group: txt[0].index, value: num[0].index, factor2: null };
+  if (num.length >= 2 && txt.length === 0) return { mode: 'wide', cols: num.map(c => c.index) };
+  return { mode: 'none' };
+}
+
+// -> { group:[], value:[], factor2?:[], dropped:[{row, col, text, why}], n, groups:[names in order of appearance] }
+export function buildDataset(info, layout) {
+  const out = { group: [], value: [], dropped: [], n: 0, groups: [] };
+  const first = info.headerRow + 2; // spreadsheet row number of the first body row (1-based)
+  const note = (r, col, text, why) => { if (out.dropped.length < 50) out.dropped.push({ row: first + r, col: info.names[col], text, why }); out.droppedTotal = (out.droppedTotal || 0) + 1; };
+  const addGroup = g => { if (!out.groups.includes(g)) out.groups.push(g); };
+  if (layout.mode === 'wide') {
+    if (!layout.cols || layout.cols.length < 2) throw new Error('NEED_TWO_COLUMNS');
+    layout.cols.forEach(j => addGroup(info.names[j]));
+    info.body.forEach((r, i) => layout.cols.forEach(j => {
+      const x = toNumber(r[j]);
+      if (x === null) return;
+      if (Number.isNaN(x)) { note(i, j, cellText(r[j]), 'not-a-number'); return; }
+      out.group.push(info.names[j]); out.value.push(x);
+    }));
+  } else if (layout.mode === 'long') {
+    if (layout.group == null || layout.value == null) throw new Error('NEED_COLUMNS');
+    if (layout.group === layout.value) throw new Error('SAME_COLUMN');
+    if (layout.factor2 != null) out.factor2 = [];
+    info.body.forEach((r, i) => {
+      const x = toNumber(r[layout.value]), g = cellText(r[layout.group]), f = layout.factor2 != null ? cellText(r[layout.factor2]) : null;
+      if (x === null) return;
+      if (Number.isNaN(x)) { note(i, layout.value, cellText(r[layout.value]), 'not-a-number'); return; }
+      if (g === '') { note(i, layout.group, '', 'no-group'); return; }
+      if (f === '') { note(i, layout.factor2, '', 'no-group'); return; }
+      out.group.push(g); out.value.push(x); if (f !== null) out.factor2.push(f); addGroup(g);
+    });
+  } else throw new Error('NO_LAYOUT');
+  out.n = out.value.length; out.droppedTotal = out.droppedTotal || 0;
+  return out;
+}
