@@ -19,10 +19,11 @@ export function analysisCode(st) {
   const { opts, ds, ylab } = st;
   const ch = st.chart || { type: 'box', error: 'sem', points: true }, rType = ['violin', 'bar', 'interval', 'density', 'ecdf', 'qq'].includes(ch.type) ? ch.type : 'box';
   const extra = (rType !== 'box' ? `, type = ${q(rType)}` : '') + (['bar', 'interval'].includes(rType) ? `, error = ${q(ch.error)}` : '') + (['bar', 'interval', 'violin'].includes(rType) && !ch.points ? ', points = FALSE' : '');
+  const extra2 = (st.order && st.order.length ? `, order = ${arr(st.order)}` : '') + (st.xlab ? `, xlab = ${q(st.xlab)}` : '');
   const note = ['heatmap', 'interaction'].includes(ch.type) ? `# the ${ch.type === 'heatmap' ? 'p-value heatmap' : 'interaction plot'} is only in the web version; the box plot is drawn here\n` : '';
   const two = !!ds.factor2;
-  if (two) return `res <- anova_two_way(long, "value", "group", "factor2", alpha = ${opts.alpha})\nres$table   # ANOVA table\nres$cells$letters\n${note}plot_groups(res$data, "y", "g", res$cells, file = "whiskers.svg", ylab = ${q(ylab)}${extra})`;
-  return `res <- compare_groups(long, "value", "group", alpha = ${opts.alpha}, test = ${q(opts.test)})\nres$describe\nres$assumptions\nres$omnibus\nres$pairs\nres$letters\n${note}plot_groups(long, "value", "group", res, file = "whiskers.svg", ylab = ${q(ylab)}${extra})`;
+  if (two) return `res <- anova_two_way(long, "value", "group", "factor2", alpha = ${opts.alpha})\nres$table   # ANOVA table\nres$cells$letters\n${note}plot_groups(res$data, "y", "g", res$cells, file = "whiskers.svg", ylab = ${q(ylab)}${extra2}${extra})`;
+  return `res <- compare_groups(long, "value", "group", alpha = ${opts.alpha}, test = ${q(opts.test)})\nres$describe\nres$assumptions\nres$omnibus\nres$pairs\nres$letters\n${note}plot_groups(long, "value", "group", res, file = "whiskers.svg", ylab = ${q(ylab)}${extra2}${extra})`;
 }
 const rType2 = st => ['violin', 'bar', 'interval', 'density', 'ecdf', 'qq'].includes((st.chart || {}).type) ? st.chart.type : 'box';
 export function script(st, lang = 'en') { return `source("whiskers.R")\n\n${loadCode(st, lang)}\n\n${analysisCode(st)}\n`; }

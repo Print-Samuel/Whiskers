@@ -48,6 +48,7 @@
 </section>
 
 <section id="analyze" class="work">
+  <ol class="stepper" id="stepper"><li data-s="1" class="on"><i>1</i><span data-i="st1"></span></li><li data-s="2"><i>2</i><span data-i="st2"></span></li><li data-s="3"><i>3</i><span data-i="st3"></span></li></ol>
   <div class="rstatus" id="rstatus" role="status"><span class="dot"></span><span id="rtext"></span><div class="bar"><i id="rbar"></i></div></div>
 
   <h2 data-i="s1"></h2>
@@ -58,20 +59,24 @@
       <button id="usepaste" class="pill small" type="button" data-i="use_paste"></button>
     </details>
   </div>
+  <p class="loadtip" data-i="load_tip"></p>
   <div id="err" class="alert" hidden></div>
 
   <div id="config" hidden>
     <h2 data-i="s2"></h2>
-    <div class="form" id="form"></div>
+    <div id="form"></div>
+    <h4 class="prevh" data-i="preview_h"></h4>
     <div class="preview" id="preview"></div>
     <div id="checks" class="checkslist" hidden></div>
     <div class="alert warn" id="dropped" hidden></div>
+    <p class="ready" id="ready" hidden></p>
     <div class="row"><button id="run" class="pill primary" type="button" data-i="run"></button></div>
   </div>
 
   <div id="results" hidden>
     <h2 data-i="s3"></h2>
     <div class="cards four" id="fourchecks"></div>
+    <details class="editor" id="editor"><summary><span>✎</span> <b data-i="ed_h"></b></summary><div id="editbody"></div></details>
     <div class="chartbar"><div class="tabs" id="charttabs" role="tablist"></div><div class="opts" id="chartopts"></div></div>
     <div class="resultcard">
       <div class="plot" id="plot"></div>
@@ -85,6 +90,7 @@
       <div class="xgrid" id="xgrid"></div>
     </div>
     <div class="row dl" id="downloads"></div>
+    <div class="next" id="next"><h3 data-i="next_h"></h3><div class="nextgrid" id="nextgrid"></div></div>
     <div id="tables"></div>
     <div id="notes"></div>
     <h3 data-i="methods_h"></h3><div class="mono" id="methods"></div><button class="pill small" id="copymethods" type="button"></button>

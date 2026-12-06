@@ -4,7 +4,7 @@ import * as engine from './engine.js';
 import * as rc from './rcode.js';
 import { explain } from './explain.js';
 import { initFx, popResults } from './fx.js';
-import { drawChart, CHARTS } from './charts.js';
+import { drawChart, CHARTS, PALS, DEFAULT_STYLE } from './charts.js';
 import { validate } from './checks.js';
 
 const $ = id => document.getElementById(id);
@@ -13,7 +13,7 @@ let lang = (localStorage.getItem('wh_lang') || (navigator.language || 'en').slic
 try { lang = localStorage.getItem('wh_lang') || lang; } catch {}
 const t = k => T[lang][k] ?? k;
 const dec = x => lang === 'es' ? String(x).replace('.', ',') : String(x);
-const S = { chart: 'box', points: true, error: 'sem', checks: [], sheets: [], si: 0, example: false, header: 0, layout: null, info: null, file: null, alpha: 0.05, test: 'auto', ylab: 'Value', last: null };
+const S = { goal: 'one', style: { ...DEFAULT_STYLE, order: null, names: {}, hidden: [], xlab: null, ylab: null, pngScale: 3 }, chart: 'box', points: true, error: 'sem', checks: [], sheets: [], si: 0, example: false, header: 0, layout: null, info: null, file: null, alpha: 0.05, test: 'auto', ylab: 'Value', last: null };
 let rState = 'loading';
 
 function applyLang() {
@@ -50,9 +50,9 @@ function chooseSheet(i) {
 }
 function reanalyze(resetLayout) {
   S.info = analyzeTable(S.sheets[S.si].data, S.header);
-  if (resetLayout || !S.layout) S.layout = suggestLayout(S.info);
+  if (resetLayout || !S.layout) { S.layout = suggestLayout(S.info); S.goal = S.layout.mode === 'wide' ? 'wide' : 'one'; }
   if (!S.example) S.ylab = (S.layout.mode === 'long' && S.info.names[S.layout.value]) || t('y_default');
-  $('config').hidden = false; $('results').hidden = true; S.last = null;
+  $('config').hidden = false; $('results').hidden = true; S.last = null; resetStyle(); setStep(2);
   renderForm(); renderPreview();
 }
 async function loadFile(f) {
@@ -76,39 +76,65 @@ const EXAMPLE_ROWS = (() => {
 })();
 
 // ---------- form ----------
-function colOptions(sel, filter, withNone) {
-  return (withNone ? `<option value="">${esc(t('none'))}</option>` : '') + S.info.cols.filter(filter || (() => true)).map(c => `<option value="${c.index}" ${sel === c.index ? 'selected' : ''}>${esc(c.name)}</option>`).join('');
+const isNumCol = c => c.kind === 'number' || c.kind === 'mixed';
+const kindLabel = c => c.id ? t('kind_id') : t('kind_' + c.kind);
+function samples(c) { const seen = []; for (const r of S.info.body) { const v = r[c.index]; if (v === null || v === '') continue; const x = v instanceof Date ? v.toISOString().slice(0, 10) : String(v); if (!seen.includes(x)) seen.push(x); if (seen.length >= 4) break; } return seen; }
+function colInfo(j) { const c = S.info.cols[j]; return c ? `<span class="kind ${c.id ? 'id' : c.kind}">${esc(kindLabel(c))}</span><span class="samp">${t('eg')} ${esc(samples(c).join(' · '))}</span>` : ''; }
+function colSelect(id, sel) { return `<select id="${id}">${S.info.cols.map(c => `<option value="${c.index}" ${sel === c.index ? 'selected' : ''}>${esc(c.name)}</option>`).join('')}</select>`; }
+function stepCard(n, q, hint, body) { return `<div class="stepcard"><span class="num">${n}</span><div class="sbody"><h4>${esc(q)}</h4><p class="hint">${esc(hint)}</p>${body}</div></div>`; }
+function defaultYlab() { return (S.layout.mode === 'long' && S.info.names[S.layout.value]) || t('y_default'); }
+function setGoal(g) {
+  const info = S.info, num = info.cols.filter(c => isNumCol(c) && !c.id), txt = info.cols.filter(c => c.kind === 'text'); S.goal = g;
+  if (g === 'wide') S.layout = { mode: 'wide', cols: num.map(c => c.index) };
+  else {
+    const prev = S.layout, group = prev.mode === 'long' ? prev.group : (txt[0] || info.cols[0]).index, value = prev.mode === 'long' ? prev.value : (num[0] || info.cols[1] || info.cols[0]).index;
+    let f2 = null; if (g === 'two') { const pick = info.cols.find(c => c.index !== group && c.index !== value && c.kind === 'text') || info.cols.find(c => c.index !== group && c.index !== value); f2 = pick ? pick.index : null; }
+    S.layout = { mode: 'long', group, value, factor2: f2 };
+  }
+  if (!S.example) S.ylab = defaultYlab();
+  renderForm(); renderPreview();
 }
 function renderForm() {
-  const L = S.layout, info = S.info; let h = '';
-  if (S.sheets.length > 1) h += `<label>${t('sheet')}<select id="f_sheet">${S.sheets.map((s, i) => `<option value="${i}" ${i === S.si ? 'selected' : ''}>${esc(s.name)}</option>`).join('')}</select></label>`;
-  const nOpts = Math.min(30, S.sheets[S.si].data.length);
-  h += `<label>${t('header_row')}<select id="f_header">${Array.from({ length: nOpts }, (_, i) => `<option value="${i}" ${i === S.header ? 'selected' : ''}>${i + 1}</option>`).join('')}</select></label>`;
-  h += `<label>${t('layout')}<select id="f_mode"><option value="long" ${L.mode === 'long' ? 'selected' : ''}>${t('long')}</option><option value="wide" ${L.mode === 'wide' ? 'selected' : ''}>${t('wide')}</option></select></label>`;
-  if (L.mode === 'long') {
-    h += `<label>${t('col_group')}<select id="f_group">${colOptions(L.group)}</select></label><label>${t('col_value')}<select id="f_value">${colOptions(L.value)}</select></label><label>${t('col_f2')}<select id="f_f2">${colOptions(L.factor2, c => true, true)}</select></label>`;
+  const L = S.layout, info = S.info, goal = S.goal, txt = info.cols.filter(c => c.kind === 'text');
+  let h = `<div class="goalbox"><h3 class="gh">${t('goal_h')}</h3><div class="goals" role="radiogroup">` + ['one', 'two', 'wide'].map(g => `<label class="goal ${goal === g ? 'on' : ''}"><input type="radio" name="goal" value="${g}" ${goal === g ? 'checked' : ''}><b>${t('goal_' + g)}</b><span>${t('goal_' + g + '_d')}</span></label>`).join('') + '</div>';
+  if (goal === 'one' && txt.length >= 2) h += `<div class="suggest"><span>💡 ${esc(t('suggest_two').replace('{a}', txt[0].name).replace('{b}', txt[1].name))}</span><button type="button" class="pill small" id="sg_two">${t('suggest_two_yes')}</button></div>`;
+  h += '</div><div class="stepcards">';
+  if (goal !== 'wide') {
+    h += stepCard(1, t('q_group'), t('hint_group'), `<div class="selwrap">${colSelect('f_group', L.group)}</div><div class="colinfo" id="ci_group">${colInfo(L.group)}</div>`);
+    h += stepCard(2, t('q_value'), t('hint_value'), `<div class="selwrap">${colSelect('f_value', L.value)}</div><div class="colinfo" id="ci_value">${colInfo(L.value)}</div>`);
+    if (goal === 'two') h += stepCard(3, t('q_f2'), t('hint_f2'), `<div class="selwrap">${colSelect('f_f2', L.factor2)}</div><div class="colinfo" id="ci_f2">${colInfo(L.factor2)}</div>`);
   } else {
-    h += `<label class="wide">${t('cols_wide')}<span class="checklist">${info.cols.filter(c => c.kind === 'number' || c.kind === 'mixed').map(c => `<label><input type="checkbox" class="f_col" value="${c.index}" ${(L.cols || []).includes(c.index) ? 'checked' : ''}> ${esc(c.name)}</label>`).join('')}</span></label>`;
+    h += stepCard(1, t('q_cols'), t('hint_cols'), '<div class="chips">' + info.cols.filter(isNumCol).map(c => `<label class="chip ${(L.cols || []).includes(c.index) ? 'on' : ''}"><input type="checkbox" class="f_col" value="${c.index}" ${(L.cols || []).includes(c.index) ? 'checked' : ''}><span>${esc(c.name)}</span>${c.id ? `<em>${esc(t('kind_id'))}</em>` : ''}</label>`).join('') + '</div>');
   }
-  h += `<label>${t('alpha')}<select id="f_alpha">${[0.05, 0.01, 0.1].map(a => `<option ${a === S.alpha ? 'selected' : ''}>${a}</option>`).join('')}</select></label>`;
-  h += `<label>${t('test')}<select id="f_test">${[['auto', 't_auto'], ['anova', 't_anova'], ['welch', 't_welch'], ['kruskal', 't_kruskal']].map(([v, k]) => `<option value="${v}" ${v === S.test ? 'selected' : ''}>${t(k)}</option>`).join('')}</select></label>`;
-  h += `<label>${t('ylab')}<input type="text" id="f_ylab" value="${esc(S.ylab)}"></label>`;
+  h += '</div>';
+  const nOpts = Math.min(30, S.sheets[S.si].data.length);
+  h += `<details class="adv" ${S.advOpen ? 'open' : ''}><summary>⚙ ${t('adv_h')}</summary><div class="advgrid">`;
+  if (S.sheets.length > 1) h += `<label>${t('sheet')}<select id="f_sheet">${S.sheets.map((x, i) => `<option value="${i}" ${i === S.si ? 'selected' : ''}>${esc(x.name)}</option>`).join('')}</select></label>`;
+  h += `<label>${t('header_row')}<select id="f_header">${Array.from({ length: nOpts }, (_, i) => `<option value="${i}" ${i === S.header ? 'selected' : ''}>${i + 1}</option>`).join('')}</select></label>`;
+  h += `<label>${t('alpha')}<span class="seg" id="f_alpha">${[0.05, 0.01, 0.1].map(a => `<button type="button" data-a="${a}" class="${a === S.alpha ? 'on' : ''}">${dec(a)}</button>`).join('')}</span><small>${t('alpha_hint')}</small></label>`;
+  h += `<label>${t('test')}<select id="f_test">${[['auto', 't_auto'], ['anova', 't_anova'], ['welch', 't_welch'], ['kruskal', 't_kruskal']].map(([v, k]) => `<option value="${v}" ${v === S.test ? 'selected' : ''}>${t(k)}</option>`).join('')}</select><small id="testdesc">${t('td_' + S.test)}</small></label>`;
+  h += `<label>${t('ylab')}<input type="text" id="f_ylab" value="${esc(S.ylab)}"></label></div></details>`;
   $('form').innerHTML = h; $('run').textContent = t('run');
   const on = (id, fn) => { const e = $(id); if (e) e.onchange = fn; };
+  document.querySelectorAll('input[name=goal]').forEach(r => r.onchange = () => setGoal(r.value));
+  if ($('sg_two')) $('sg_two').onclick = () => setGoal('two');
   on('f_sheet', e => chooseSheet(+e.target.value));
   on('f_header', e => { S.header = +e.target.value; reanalyze(true); });
-  on('f_mode', e => { S.layout = e.target.value === 'wide' ? { mode: 'wide', cols: info.cols.filter(c => c.kind === 'number').map(c => c.index) } : (({ mode, ...r }) => ({ mode: 'long', group: (info.cols.find(c => c.kind === 'text') || info.cols[0]).index, value: (info.cols.find(c => c.kind === 'number') || info.cols[1] || info.cols[0]).index, factor2: null }))(L); renderForm(); renderPreview(); });
-  on('f_group', e => { L.group = +e.target.value; renderPreview(); });
-  on('f_value', e => { L.value = +e.target.value; S.ylab = S.info.names[L.value]; $('f_ylab').value = S.ylab; renderPreview(); });
-  on('f_f2', e => { L.factor2 = e.target.value === '' ? null : +e.target.value; renderPreview(); });
-  document.querySelectorAll('.f_col').forEach(c => c.onchange = () => { L.cols = [...document.querySelectorAll('.f_col:checked')].map(x => +x.value); renderPreview(); });
-  on('f_alpha', e => S.alpha = +e.target.value); on('f_test', e => S.test = e.target.value);
+  const upd = (key, id, fn) => on(id, e => { fn(e.target.value); const c = $('ci_' + key); if (c) c.innerHTML = colInfo(+e.target.value); renderPreview(); });
+  upd('group', 'f_group', v => { L.group = +v; });
+  upd('value', 'f_value', v => { L.value = +v; if (!S.example) { S.ylab = S.info.names[L.value]; $('f_ylab').value = S.ylab; } });
+  upd('f2', 'f_f2', v => { L.factor2 = +v; });
+  document.querySelectorAll('.f_col').forEach(c => c.onchange = () => { L.cols = [...document.querySelectorAll('.f_col:checked')].map(x => +x.value); c.closest('.chip').classList.toggle('on', c.checked); renderPreview(); });
+  document.querySelectorAll('#f_alpha button').forEach(b => b.onclick = () => { S.alpha = +b.dataset.a; document.querySelectorAll('#f_alpha button').forEach(x => x.classList.toggle('on', x === b)); });
+  on('f_test', e => { S.test = e.target.value; $('testdesc').textContent = t('td_' + S.test); });
   $('f_ylab').oninput = e => S.ylab = e.target.value;
+  $('form').querySelector('.adv').ontoggle = e => { S.advOpen = e.target.open; };
 }
 function dataset() { try { return buildDataset(S.info, S.layout); } catch (e) { return { error: e.message }; } }
+function roleOf(j) { const L = S.layout; if (L.mode === 'wide') return (L.cols || []).includes(j) ? 'col' : ''; return j === L.group ? 'group' : j === L.value ? 'value' : j === L.factor2 ? 'f2' : ''; }
 function renderPreview() {
-  const rows = S.sheets[S.si].data.slice(S.header, S.header + 7), nc = Math.min(8, Math.max(...rows.map(r => r.length)));
-  $('preview').innerHTML = `<div class="tablewrap"><table><thead><tr>${S.info.names.slice(0, nc).map(n => `<th>${esc(n)}</th>`).join('')}</tr></thead><tbody>${S.info.body.slice(0, 6).map(r => `<tr>${Array.from({ length: nc }, (_, j) => `<td>${esc(r[j] instanceof Date ? r[j].toISOString().slice(0, 10) : r[j])}</td>`).join('')}</tr>`).join('')}</tbody></table></div><p class="note">${S.info.nRows} ${t('rows')}</p>`;
+  const nc = Math.min(12, S.info.names.length), roleTag = r => r ? `<em>${t('role_' + (r === 'col' ? 'group' : r))}</em>` : '';
+  $('preview').innerHTML = `<div class="tablewrap"><table class="ptable"><thead><tr>${S.info.names.slice(0, nc).map((n, j) => `<th class="r-${roleOf(j)}">${esc(n)}${roleTag(roleOf(j))}</th>`).join('')}</tr></thead><tbody>${S.info.body.slice(0, 6).map(r => `<tr>${Array.from({ length: nc }, (_, j) => `<td class="r-${roleOf(j)}">${esc(r[j] instanceof Date ? r[j].toISOString().slice(0, 10) : r[j])}</td>`).join('')}</tr>`).join('')}</tbody></table></div><p class="note">${S.info.nRows} ${t('rows')}${S.info.names.length > nc ? ' · ' + (S.info.names.length - nc) + ' +' : ''}</p>`;
   const ds = dataset(), d = $('dropped');
   if (ds.droppedTotal) {
     d.hidden = false;
@@ -122,6 +148,7 @@ function renderChecks(ds) {
   el.hidden = !list.length;
   el.innerHTML = list.map(c => `<div class="alert ${c.level === 'error' ? 'error' : c.level}" role="alert"><b>${c.level === 'error' ? '⛔' : c.level === 'warn' ? '⚠' : 'ℹ'}</b><span>${esc(c.text)}</span></div>`).join('');
   $('run').disabled = bad; $('run').title = bad ? t('run_blocked') : '';
+  const rd = $('ready'); rd.hidden = bad || !ds || !ds.n; if (!rd.hidden) rd.textContent = '✓ ' + t('ready').replace('{n}', ds.n).replace('{k}', ds.groups.length * (ds.factor2 ? new Set(ds.factor2).size : 1));
 }
 
 // ---------- run ----------
@@ -149,8 +176,10 @@ function chartModel() {
   const { j, ds, opts } = S.last, two = j.kind === 'two', r = two ? j.cells : j.res;
   const desc = Object.fromEntries(arrOf(r.describe).map(d => [d.group, d])), names = arrOf(r.order).length ? arrOf(r.order) : arrOf(r.describe).map(d => d.group);
   const key = i => two ? ds.group[i] + ' | ' + ds.factor2[i] : ds.group[i];
-  const groups = names.map(nm => { const vals = [], rows = []; ds.value.forEach((v, i) => { if (key(i) === nm) { vals.push(v); rows.push(ds.row[i]); } }); const d = desc[nm] || {}; return { name: nm, vals, rows, letter: (r.letters || {})[nm], mean: d.mean, sd: d.sd, sem: d.sem, ciLo: d.ci95_low, ciHi: d.ci95_high, n: d.n }; });
-  const M = { groups, ylab: opts.ylab, xlab: opts.xlab, pairs: arrOf(r.pairs) };
+  const stl = S.style, ord = stl.order && stl.order.length ? stl.order.filter(k => names.includes(k)).concat(names.filter(k => !stl.order.includes(k))) : names;
+  let groups = ord.map(nm => { const vals = [], rows = []; ds.value.forEach((v, i) => { if (key(i) === nm) { vals.push(v); rows.push(ds.row[i]); } }); const d = desc[nm] || {}; return { key: nm, name: (stl.names[nm] || '').trim() || nm, vals, rows, letter: (r.letters || {})[nm], mean: d.mean, sd: d.sd, sem: d.sem, ciLo: d.ci95_low, ciHi: d.ci95_high, n: d.n }; });
+  const shown = groups.filter(g => !stl.hidden.includes(g.key)); if (shown.length) groups = shown;
+  const M = { groups, ylab: stl.ylab ?? opts.ylab, xlab: stl.xlab ?? opts.xlab, pairs: arrOf(r.pairs) };
   if (two) { M.levelsA = [...new Set(ds.group)]; M.levelsB = [...new Set(ds.factor2)]; M.nameA = termName('g'); M.nameB = termName('f'); }
   return M;
 }
@@ -162,7 +191,8 @@ function renderChartArea() {
   if ($('o_pts')) $('o_pts').onchange = e => { S.points = e.target.checked; renderChartArea(); };
   if ($('o_err')) $('o_err').onchange = e => { S.error = e.target.value; renderChartArea(); };
   $('charthelp').textContent = t('help_' + S.chart) + ' ' + t('chart_hint');
-  S.curSvg = S.chart === 'r' ? j.svg : drawChart(S.chart, chartModel(), { lang, points: S.points, error: S.error, alpha: opts.alpha });
+  S.curSvg = S.chart === 'r' ? j.svg : drawChart(S.chart, chartModel(), { lang, points: S.points, error: S.error, alpha: opts.alpha, style: S.style });
+  const en = $('ednote'); if (en) en.textContent = S.chart === 'r' ? t('ed_r') : t('ed_note');
   $('plot').innerHTML = S.curSvg.replace(/^<\?xml[^>]*\?>\s*/, '');
   const sv = $('plot').querySelector('svg'); if (sv) sv.classList.add('draw');
   const rs = $('rcode'); if (rs && S.last) rs.textContent = rc.script(rState0(), lang);
@@ -194,6 +224,7 @@ function renderResults() {
   const pairs = arr(r.pairs); if (pairs.length) h += `<h3>${t('t_pairs')}</h3>` + tbl([{ h: t('a'), f: x => x.a }, { h: t('b'), f: x => x.b }, { h: t('diff'), n: 1, f: x => X(x.diff) }, { h: t('padj'), n: 1, f: x => pTxt(x.p_adj) }], pairs);
   $('tables').innerHTML = h;
   const notes = arr(j.notes); $('notes').innerHTML = notes.length ? `<div class="alert warn"><b>${t('notes_h')}</b><ul>${notes.map(n => `<li>${esc(trR(n, lang))}</li>`).join('')}</ul></div>` : '';
+  renderEditor(); renderNext(); setStep(3);
   const idLike = S.layout.mode === 'long' && !!(S.info.cols[S.layout.value] || {}).id;
   const ex = explain(j, ds, opts, lang, { valueName: S.layout.mode === 'long' ? S.info.names[S.layout.value] : t('y_default'), termName, tr: x => trR(x, lang), idLike });
   $('headline').textContent = ex.headline;
@@ -204,9 +235,75 @@ function renderResults() {
 }
 function rState0() {
   const { j, ds, opts } = S.last;
-  const st = { file: S.file, sheet: S.sheets[S.si].name, info: S.info, layout: S.layout, ds, opts, ylab: S.ylab, chart: { type: S.chart, error: S.error, points: S.points } };
+  const st = { file: S.file, sheet: S.sheets[S.si].name, info: S.info, layout: S.layout, ds, opts, ylab: S.style.ylab ?? S.ylab, xlab: S.style.xlab, order: S.style.order, chart: { type: S.chart, error: S.error, points: S.points } };
   st.methods = rc.methods(j, lang, opts.alpha, x => trR(x, lang), termName); return st;
 }
+
+// ---------- stepper ----------
+function setStep(n) { document.querySelectorAll('#stepper li').forEach(li => { const k = +li.dataset.s; li.classList.toggle('on', k === n); li.classList.toggle('done', k < n); }); }
+document.querySelectorAll('#stepper li').forEach(li => li.onclick = () => { const k = +li.dataset.s; const target = k === 1 ? $('drop') : k === 2 ? $('config') : $('results'); if (target && !target.hidden) target.scrollIntoView({ behavior: 'smooth' }); });
+
+// ---------- guided "what next" ----------
+function renderNext() {
+  const av = availableCharts(), items = [['see', 'chart:box'], ['bars', 'chart:bar'], ['shape', 'chart:violin'], ['norm', 'chart:qq']];
+  if (av.includes('heatmap')) items.push(['pairs', 'chart:heatmap']);
+  if (av.includes('interaction')) items.push(['inter', 'chart:interaction']);
+  items.push(['edit', 'edit'], ['methods', 'go:methods'], ['r', 'go:rcode'], ['other', 'go:config']);
+  $('nextgrid').innerHTML = items.map(([k, act]) => `<button type="button" class="nx" data-act="${act}"><small>${t('n_if')}</small><b>${esc(t('n_' + k))}</b><span>→ ${esc(t('n_do_' + k))}</span></button>`).join('');
+}
+$('nextgrid').addEventListener('click', e => {
+  const b = e.target.closest('.nx'); if (!b || !S.last) return; const [kind, v] = b.dataset.act.split(':');
+  if (kind === 'chart') { S.chart = v; renderChartArea(); $('charttabs').scrollIntoView({ behavior: 'smooth', block: 'center' }); }
+  else if (kind === 'edit') { $('editor').open = true; $('editor').scrollIntoView({ behavior: 'smooth', block: 'center' }); }
+  else $(v).scrollIntoView({ behavior: 'smooth', block: 'center' });
+});
+
+// ---------- chart editor ----------
+function resetStyle() { S.style = { ...DEFAULT_STYLE, order: null, names: {}, hidden: [], xlab: null, ylab: null, pngScale: 3 }; }
+function groupKeys() { const { j } = S.last, r = j.kind === 'two' ? j.cells : j.res, names = arrOf(r.order).length ? arrOf(r.order) : arrOf(r.describe).map(d => d.group), o = S.style.order; return o && o.length ? o.filter(k => names.includes(k)).concat(names.filter(k => !o.includes(k))) : names; }
+function renderEditor() {
+  const st = S.style, m = chartModel(), f = (id, label, input) => `<label class="ef" for="${id}"><span>${label}</span>${input}</label>`;
+  const rng = (id, min, max, step, v) => `<input type="range" id="${id}" min="${min}" max="${max}" step="${step}" value="${v}"><output>${v}</output>`;
+  let h = '<div class="egrid">' +
+    f('e_title', t('ed_title'), `<input type="text" id="e_title" value="${esc(st.title)}">`) +
+    f('e_y', t('ylab'), `<input type="text" id="e_y" value="${esc(st.ylab ?? m.ylab)}">`) +
+    f('e_x', t('ed_x'), `<input type="text" id="e_x" value="${esc(st.xlab ?? m.xlab)}">`) +
+    f('e_pt', t('ed_ptcolor'), `<input type="color" id="e_pt" value="${st.ptColor}">`) +
+    f('e_fill', t('ed_fill'), `<input type="color" id="e_fill" value="${st.fill}">`) +
+    f('e_pal', t('ed_palette'), `<select id="e_pal">${Object.keys(PALS).map(k => `<option value="${k}" ${st.palette === k ? 'selected' : ''}>${t('pal_' + k)}</option>`).join('')}</select>`) +
+    f('e_ps', t('ed_psize'), rng('e_ps', 2, 8, 0.2, st.psize)) + f('e_po', t('ed_popacity'), rng('e_po', 0.2, 1, 0.05, st.popacity)) +
+    f('e_fs', t('ed_font'), rng('e_fs', 9, 18, 1, st.font)) + f('e_h', t('ed_height'), rng('e_h', 280, 620, 10, st.height)) +
+    f('e_ymin', t('ed_ymin'), `<input type="number" step="any" id="e_ymin" placeholder="${t('ed_auto')}" value="${st.ymin ?? ''}">`) + f('e_ymax', t('ed_ymax'), `<input type="number" step="any" id="e_ymax" placeholder="${t('ed_auto')}" value="${st.ymax ?? ''}">`) +
+    f('e_png', t('ed_png'), `<select id="e_png">${[1, 2, 3, 4].map(k => `<option value="${k}" ${+st.pngScale === k ? 'selected' : ''}>${k}×</option>`).join('')}</select>`) + '</div>' +
+    `<div class="etoggles"><label><input type="checkbox" id="e_grid" ${st.grid ? 'checked' : ''}> ${t('ed_grid')}</label><label><input type="checkbox" id="e_let" ${st.letters ? 'checked' : ''}> ${t('ed_letters')}</label><label><input type="checkbox" id="e_mean" ${st.mean ? 'checked' : ''}> ${t('ed_mean')}</label></div>` +
+    `<h5>${t('ed_groups')}</h5><div class="glist" id="glist"></div><div class="erow"><button type="button" class="pill small" id="e_reset">${t('ed_reset')}</button><span class="note" id="ednote"></span></div>`;
+  $('editbody').innerHTML = h; renderGroupList();
+  $('ednote').textContent = t('ed_note');
+}
+function renderGroupList() {
+  const keys = groupKeys(), st = S.style;
+  $('glist').innerHTML = keys.map((k, i) => `<div class="grow" data-k="${esc(k)}"><button type="button" class="mv" data-d="-1" ${i === 0 ? 'disabled' : ''} title="${t('ed_up')}" aria-label="${t('ed_up')}">↑</button><button type="button" class="mv" data-d="1" ${i === keys.length - 1 ? 'disabled' : ''} title="${t('ed_down')}" aria-label="${t('ed_down')}">↓</button><input type="checkbox" class="gshow" ${st.hidden.includes(k) ? '' : 'checked'} title="${t('ed_show')}" aria-label="${t('ed_show')}"><input type="text" class="gname" value="${esc(st.names[k] ?? k)}"></div>`).join('');
+}
+let editRaf = 0; const redraw = () => { cancelAnimationFrame(editRaf); editRaf = requestAnimationFrame(() => { if (S.last) renderChartArea(); }); };
+$('editbody').addEventListener('input', e => {
+  const id = e.target.id, st = S.style, v = e.target.value, num = x => x === '' ? null : +x;
+  if (e.target.type === 'range' && e.target.nextElementSibling) e.target.nextElementSibling.textContent = v;
+  if (id === 'e_title') st.title = v; else if (id === 'e_y') st.ylab = v; else if (id === 'e_x') st.xlab = v;
+  else if (id === 'e_pt') st.ptColor = v; else if (id === 'e_fill') st.fill = v; else if (id === 'e_pal') st.palette = v;
+  else if (id === 'e_ps') st.psize = +v; else if (id === 'e_po') st.popacity = +v; else if (id === 'e_fs') st.font = +v; else if (id === 'e_h') st.height = +v;
+  else if (id === 'e_ymin') st.ymin = num(v); else if (id === 'e_ymax') st.ymax = num(v); else if (id === 'e_png') st.pngScale = +v;
+  else if (id === 'e_grid') st.grid = e.target.checked; else if (id === 'e_let') st.letters = e.target.checked; else if (id === 'e_mean') st.mean = e.target.checked;
+  else if (e.target.classList.contains('gname')) st.names[e.target.closest('.grow').dataset.k] = v;
+  else if (e.target.classList.contains('gshow')) { const k = e.target.closest('.grow').dataset.k, vis = groupKeys().filter(x => !st.hidden.includes(x)); if (!e.target.checked && vis.length <= 1) { e.target.checked = true; return; } st.hidden = e.target.checked ? st.hidden.filter(x => x !== k) : st.hidden.concat(k); }
+  else return;
+  redraw();
+});
+$('editbody').addEventListener('click', e => {
+  if (e.target.id === 'e_reset') { resetStyle(); renderEditor(); redraw(); return; }
+  const mv = e.target.closest('.mv'); if (!mv || mv.disabled) return;
+  const keys = groupKeys(), k = mv.closest('.grow').dataset.k, i = keys.indexOf(k), d = +mv.dataset.d, j = i + d;
+  if (j < 0 || j >= keys.length) return; [keys[i], keys[j]] = [keys[j], keys[i]]; S.style.order = keys; renderGroupList(); redraw();
+});
 
 // ---------- downloads ----------
 function save(name, data, type) { const a = document.createElement('a'); a.href = URL.createObjectURL(new Blob([data], { type })); a.download = name; document.body.appendChild(a); a.click(); a.remove(); setTimeout(() => URL.revokeObjectURL(a.href), 2000); }
@@ -216,7 +313,7 @@ async function download(kind) {
   if (kind === 'svg') save(`whiskers-${S.chart}.svg`, svgText, 'image/svg+xml');
   else if (kind === 'png') {
     const url = URL.createObjectURL(new Blob([svgText], { type: 'image/svg+xml' })), img = new Image();
-    img.onload = () => { const k = 3, c = document.createElement('canvas'); c.width = img.width * k; c.height = img.height * k; const g = c.getContext('2d'); g.fillStyle = '#fff'; g.fillRect(0, 0, c.width, c.height); g.drawImage(img, 0, 0, c.width, c.height); c.toBlob(b => save(`whiskers-${S.chart}.png`, b, 'image/png')); URL.revokeObjectURL(url); };
+    img.onload = () => { const k = +S.style.pngScale || 3, c = document.createElement('canvas'); c.width = img.width * k; c.height = img.height * k; const g = c.getContext('2d'); g.fillStyle = '#fff'; g.fillRect(0, 0, c.width, c.height); g.drawImage(img, 0, 0, c.width, c.height); c.toBlob(b => save(`whiskers-${S.chart}.png`, b, 'image/png')); URL.revokeObjectURL(url); };
     img.src = url;
   }
   else if (kind === 'r') save('whiskers.R', await (await fetch('r/whiskers.R')).text(), 'text/plain');
