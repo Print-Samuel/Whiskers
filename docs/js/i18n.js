@@ -27,7 +27,19 @@ en: {
  guide_h: 'How to use it', guide_1: 'Load your sheet. Whiskers finds the header row and the numeric columns; check them.', guide_2: 'Choose whether groups are in one column (long) or one column each (wide).', guide_3: 'Read the four checks, then the letters on the plot.', guide_4: 'Download the figure, the methods paragraph, and the R code or R Markdown to reproduce everything.',
  about_h: 'About', about_p: 'Whiskers is built for day-to-day lab comparisons. R 4.6 runs in your browser through WebR, so nothing is uploaded. It uses base R only. Please verify important results independently.',
  foot: 'Whiskers · open source', lang: 'ES',
- example_name: 'Example data', example_note: 'Synthetic example: root length (mm) of three genotypes.', example_g: 'Genotype', example_y: 'Root length (mm)', x_two: 'Group × factor', title: 'Whiskers — compare your groups', desc: 'Box plots with every point, assumption checks, the right test and significance letters. R runs in your browser.', y_default: 'Value', explain_h: 'What your result means', warn_id: 'looks like a replicate number (1, 2, 3…), not a measurement. Choose the column you actually measured.', residuals: 'Residuals', csv_group: 'group', csv_letter: 'letter', xlsx_hint: 'xlsx, csv, tsv'
+ example_name: 'Example data', example_note: 'Synthetic example: root length (mm) of three genotypes.', example_g: 'Genotype', example_y: 'Root length (mm)', x_two: 'Group × factor', title: 'Whiskers — compare your groups', desc: 'Box plots with every point, assumption checks, the right test and significance letters. R runs in your browser.', y_default: 'Value', ch_box: 'Box plot', ch_violin: 'Violin', ch_bar: 'Bars', ch_interval: 'Intervals', ch_density: 'Density', ch_ecdf: 'Cumulative', ch_qq: 'Q–Q (normality)', ch_heatmap: 'Pairwise p-values', ch_interaction: 'Interaction', ch_r: 'R figure',
+ help_box: 'Box = middle 50% of the data, thick line = median, diamond = mean, whiskers = range without outliers. Every red dot is one observation; letters show which groups differ.',
+ help_violin: 'The outline shows how the observations are spread (wider = more values there). The thick bar is Q1–Q3, the diamond the mean, dots are observations.',
+ help_bar: 'Bar = group mean. Error bars show the spread you choose (SEM, SD or 95% CI). Dots are the individual observations.',
+ help_interval: 'Diamond = mean, with its error bar (SEM, SD or 95% CI). Short bars mean the mean is well estimated; dots are observations.',
+ help_density: 'Smoothed distribution of each group. Where the curves separate, the groups differ; very different widths mean different spread.',
+ help_ecdf: 'For each value on the x axis, the share of observations at or below it. Curves shifted apart mean the groups differ.',
+ help_qq: 'Normality check: if the dots follow the dashed line, the residuals are normal (this is what Shapiro–Wilk tests). Curved ends mean heavy tails.',
+ help_heatmap: 'Each square is one pair of groups: red = significant adjusted p-value (*** < 0.001, ** < 0.01, * below α), grey = not significant.',
+ help_interaction: 'One line per level of the second factor, with mean ± SEM. Parallel lines = no interaction; crossing or diverging lines = the effect of one factor depends on the other.',
+ help_r: 'The static figure drawn by R: the same one your downloaded R code produces.',
+ opt_points: 'Show points', opt_error: 'Error bars', err_sem: 'SEM', err_sd: 'SD', err_ci: '95% CI', run_blocked: 'Fix the red messages first', chart_hint: 'Hover over the chart: each mark tells you what it shows.',
+ explain_h: 'What your result means', warn_id: 'looks like a replicate number (1, 2, 3…), not a measurement. Choose the column you actually measured.', residuals: 'Residuals', csv_group: 'group', csv_letter: 'letter', xlsx_hint: 'xlsx, csv, tsv'
 },
 es: {
  nav_analyze: 'Analizar', nav_guide: 'Guía', nav_about: 'Acerca de',
@@ -57,7 +69,19 @@ es: {
  guide_h: 'Cómo se usa', guide_1: 'Carga tu hoja. Whiskers detecta la fila de cabecera y las columnas numéricas; revísalas.', guide_2: 'Elige si los grupos están en una columna (largo) o una columna por grupo (ancho).', guide_3: 'Lee las cuatro comprobaciones y luego las letras de la gráfica.', guide_4: 'Descarga la figura, el párrafo de métodos y el código R o R Markdown para reproducirlo todo.',
  about_h: 'Acerca de', about_p: 'Whiskers está pensado para las comparaciones del día a día en el laboratorio. R 4.6 corre en tu navegador con WebR, así que no se sube nada. Usa solo R base. Verifica por tu cuenta los resultados importantes.',
  foot: 'Whiskers · código abierto', lang: 'EN',
- example_name: 'Datos de ejemplo', example_note: 'Ejemplo sintético: longitud de raíz (mm) de tres genotipos.', example_g: 'Genotipo', example_y: 'Longitud de raíz (mm)', x_two: 'Grupo × factor', title: 'Whiskers — compara tus grupos', desc: 'Diagramas de cajas con todos los puntos, comprobación de supuestos, el test adecuado y letras de significación. R corre en tu navegador.', y_default: 'Valor', explain_h: 'Qué significa tu resultado', warn_id: 'parece el número de réplica (1, 2, 3…), no una medida. Elige la columna que mediste de verdad.', residuals: 'Residuos', csv_group: 'grupo', csv_letter: 'letra', xlsx_hint: 'xlsx, csv, tsv'
+ example_name: 'Datos de ejemplo', example_note: 'Ejemplo sintético: longitud de raíz (mm) de tres genotipos.', example_g: 'Genotipo', example_y: 'Longitud de raíz (mm)', x_two: 'Grupo × factor', title: 'Whiskers — compara tus grupos', desc: 'Diagramas de cajas con todos los puntos, comprobación de supuestos, el test adecuado y letras de significación. R corre en tu navegador.', y_default: 'Valor', ch_box: 'Cajas', ch_violin: 'Violín', ch_bar: 'Barras', ch_interval: 'Intervalos', ch_density: 'Densidad', ch_ecdf: 'Acumulada', ch_qq: 'Q–Q (normalidad)', ch_heatmap: 'Valores p por pares', ch_interaction: 'Interacción', ch_r: 'Figura de R',
+ help_box: 'Caja = 50% central de los datos, línea gruesa = mediana, rombo = media, bigotes = rango sin valores atípicos. Cada punto rojo es una observación; las letras indican qué grupos difieren.',
+ help_violin: 'El contorno muestra cómo se reparten las observaciones (más ancho = más valores ahí). La barra gruesa es Q1–Q3, el rombo la media y los puntos las observaciones.',
+ help_bar: 'Barra = media del grupo. Las barras de error muestran la dispersión que elijas (EEM, DE o IC 95%). Los puntos son las observaciones individuales.',
+ help_interval: 'Rombo = media, con su barra de error (EEM, DE o IC 95%). Barras cortas indican que la media está bien estimada; los puntos son observaciones.',
+ help_density: 'Distribución suavizada de cada grupo. Donde las curvas se separan, los grupos difieren; anchuras muy distintas indican dispersión distinta.',
+ help_ecdf: 'Para cada valor del eje x, la proporción de observaciones iguales o menores. Curvas desplazadas entre sí indican que los grupos difieren.',
+ help_qq: 'Comprobación de normalidad: si los puntos siguen la línea discontinua, los residuos son normales (es lo que mide Shapiro–Wilk). Extremos curvados indican colas pesadas.',
+ help_heatmap: 'Cada cuadro es un par de grupos: rojo = p ajustado significativo (*** < 0,001, ** < 0,01, * por debajo de α), gris = no significativo.',
+ help_interaction: 'Una línea por nivel del segundo factor, con media ± EEM. Líneas paralelas = sin interacción; líneas que se cruzan o divergen = el efecto de un factor depende del otro.',
+ help_r: 'La figura estática dibujada por R: la misma que produce el código R que descargas.',
+ opt_points: 'Mostrar puntos', opt_error: 'Barras de error', err_sem: 'EEM', err_sd: 'DE', err_ci: 'IC 95%', run_blocked: 'Corrige primero los mensajes en rojo', chart_hint: 'Pasa el ratón por la gráfica: cada marca te dice qué muestra.',
+ explain_h: 'Qué significa tu resultado', warn_id: 'parece el número de réplica (1, 2, 3…), no una medida. Elige la columna que mediste de verdad.', residuals: 'Residuos', csv_group: 'grupo', csv_letter: 'letra', xlsx_hint: 'xlsx, csv, tsv'
 }};
 
 // Strings produced by the R core are English; the page translates them here.

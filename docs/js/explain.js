@@ -28,7 +28,8 @@ export function explain(j, ds, opts, lang, ctx) {
   // ---- the data
   const ns = desc.map(d => d.n), nTxt = Math.min(...ns) === Math.max(...ns) ? `${ns[0]}` : `${Math.min(...ns)}–${Math.max(...ns)}`;
   let dataTxt = L(`${N} observations in ${k} ${two ? 'factor combinations' : 'groups'} (${nTxt} per group).`, `${N} observaciones en ${k} ${two ? 'combinaciones de factores' : 'grupos'} (${nTxt} por grupo).`);
-  if (ds.droppedTotal) dataTxt += L(` ${ds.droppedTotal} empty or non-numeric cell(s) were left out.`, ` Se dejaron fuera ${ds.droppedTotal} celda(s) vacías o no numéricas.`);
+  const lost = (ds.droppedTotal || 0) + (ds.blank || 0);
+  if (lost) dataTxt += L(` ${lost} empty or non-numeric cell(s) were left out.`, ` Se dejaron fuera ${lost} celda(s) vacías o no numéricas.`);
   if (Math.min(...ns) < 5) dataTxt += L(' With fewer than 5 per group, every test has little power.', ' Con menos de 5 por grupo, cualquier test tiene poca potencia.');
   items.push({ tone: 'info', title: L('Your data', 'Tus datos'), text: dataTxt });
 

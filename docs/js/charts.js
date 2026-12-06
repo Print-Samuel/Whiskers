@@ -1,0 +1,152 @@
+// Interactive charts, drawn as plain SVG. Every mark carries data-tip (what you are looking at) and data-g (its group).
+// Presentation attributes are inline so a downloaded SVG looks the same without the page's CSS.
+const PAL = ['#e8112d', '#0a0a0a', '#f59e0b', '#2563eb', '#16a34a', '#7c3aed', '#0891b2', '#db2777', '#65a30d', '#ea580c'];
+const FONT = 'Inter, Helvetica, Arial, sans-serif';
+const W = 640, H = 420, ML = 66, MR = 24, MT = 28;
+const TX = {
+  en: { row: 'row', n: 'n', mean: 'mean', median: 'median', q1: 'Q1', q3: 'Q3', whisk: 'whiskers', sd: 'SD', sem: 'SEM', ci: '95% CI', padj: 'adjusted p', diff: 'difference', resid: 'Residual', theo: 'Theoretical quantile', cum: 'Cumulative proportion', dens: 'Density', cumTip: 'values ≤', share: 'share', same: 'share letter', letter: 'Letter', shared: 'Shares the letter with', none: 'no other group', thisGroup: 'This group', sig: 'significant', ns: 'not significant', theoX: 'Theoretical quantiles', resX: 'Residuals', cell: 'combination', maxd: 'peak at', hint: 'Hover to see the data' },
+  es: { row: 'fila', n: 'n', mean: 'media', median: 'mediana', q1: 'Q1', q3: 'Q3', whisk: 'bigotes', sd: 'DE', sem: 'EEM', ci: 'IC 95%', padj: 'p ajustado', diff: 'diferencia', resid: 'Residuo', theo: 'Cuantil teórico', cum: 'Proporción acumulada', dens: 'Densidad', cumTip: 'valores ≤', share: 'proporción', same: 'comparten letra', letter: 'Letra', shared: 'Comparte la letra con', none: 'ningún otro grupo', thisGroup: 'Este grupo', sig: 'significativo', ns: 'no significativo', theoX: 'Cuantiles teóricos', resX: 'Residuos', cell: 'combinación', maxd: 'pico en', hint: 'Pasa el ratón para ver el dato' }
+};
+export const CHARTS = ['box', 'violin', 'bar', 'interval', 'density', 'ecdf', 'qq', 'heatmap', 'interaction', 'r'];
+
+const esc = s => String(s ?? '').replace(/[&<>"]/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]));
+const mean = a => a.reduce((s, x) => s + x, 0) / a.length;
+const sdev = a => { const m = mean(a); return Math.sqrt(a.reduce((s, x) => s + (x - m) ** 2, 0) / Math.max(1, a.length - 1)); };
+function fivenum(a) { const x = [...a].sort((p, q) => p - q), n = x.length, n4 = Math.floor((n + 3) / 2) / 2, d = [1, n4, (n + 1) / 2, n + 1 - n4, n]; return d.map(i => 0.5 * (x[Math.floor(i) - 1] + x[Math.ceil(i) - 1])); }
+function niceTicks(lo, hi, count = 6) {
+  if (lo === hi) { lo -= 1; hi += 1; }
+  const raw = (hi - lo) / count, mag = 10 ** Math.floor(Math.log10(raw)), f = raw / mag, step = (f < 1.5 ? 1 : f < 3 ? 2 : f < 7 ? 5 : 10) * mag;
+  const t = []; for (let v = Math.ceil(lo / step) * step; v <= hi + step * 1e-9; v += step) t.push(+v.toPrecision(12));
+  return { ticks: t, step };
+}
+function kde(vals, from, to, m = 80) {
+  const n = vals.length, sd = sdev(vals), q = fivenum(vals), iqr = q[3] - q[1];
+  let bw = 0.9 * Math.min(sd, iqr / 1.34 || sd) * n ** -0.2; if (!(bw > 0)) bw = (sd || 1) * 0.3;
+  const xs = [], ys = [];
+  for (let i = 0; i < m; i++) { const x = from + (to - from) * i / (m - 1); let s = 0; for (const v of vals) s += Math.exp(-0.5 * ((x - v) / bw) ** 2); xs.push(x); ys.push(s / (n * bw * Math.sqrt(2 * Math.PI))); }
+  return { xs, ys, bw };
+}
+function qnorm(p) { // Acklam's rational approximation
+  const a = [-39.69683028665376, 220.9460984245205, -275.9285104469687, 138.357751867269, -30.66479806614716, 2.506628277459239], b = [-54.47609879822406, 161.5858368580409, -155.6989798598866, 66.80131188771972, -13.28068155288572];
+  const c = [-0.007784894002430293, -0.3223964580411365, -2.400758277161838, -2.549732539343734, 4.374664141464968, 2.938163982698783], d = [0.007784695709041462, 0.3224671290700398, 2.445134137142996, 3.754408661907416];
+  let q, r;
+  if (p < 0.02425) { q = Math.sqrt(-2 * Math.log(p)); return (((((c[0] * q + c[1]) * q + c[2]) * q + c[3]) * q + c[4]) * q + c[5]) / ((((d[0] * q + d[1]) * q + d[2]) * q + d[3]) * q + 1); }
+  if (p > 1 - 0.02425) { q = Math.sqrt(-2 * Math.log(1 - p)); return -(((((c[0] * q + c[1]) * q + c[2]) * q + c[3]) * q + c[4]) * q + c[5]) / ((((d[0] * q + d[1]) * q + d[2]) * q + d[3]) * q + 1); }
+  q = p - 0.5; r = q * q; return (((((a[0] * r + a[1]) * r + a[2]) * r + a[3]) * r + a[4]) * r + a[5]) * q / (((((b[0] * r + b[1]) * r + b[2]) * r + b[3]) * r + b[4]) * r + 1);
+}
+const seeded = s => () => (s = (s * 16807) % 2147483647) / 2147483647;
+
+export function drawChart(type, M, o) {
+  const tx = TX[o.lang === 'es' ? 'es' : 'en'], dec = x => o.lang === 'es' ? String(x).replace('.', ',') : String(x);
+  const fmt = v => v == null || !isFinite(v) ? '—' : dec(Math.abs(v) >= 1000 ? v.toFixed(0) : +v.toPrecision(4));
+  const G = M.groups, k = G.length, MB = k > 5 || G.some(g => g.name.length > 9) ? 96 : 70, pw = W - ML - MR, ph = H - MT - MB;
+  const all = G.flatMap(g => g.vals), vmin = Math.min(...all), vmax = Math.max(...all);
+  let s = `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 ${W} ${H}" width="${W}" height="${H}" class="chart" font-family="${FONT}"><rect width="${W}" height="${H}" fill="#fff"/>`;
+  const text = (x, y, str, extra = '') => `<text x="${x}" y="${y}" font-size="12" ${/fill=/.test(extra) ? '' : 'fill="#444" '}${extra}>${esc(str)}</text>`;
+  const tip = (lines, g) => `data-tip="${esc(lines.join('\n'))}"${g != null ? ` data-g="${esc(g)}"` : ''}`;
+  const yAxis = (lo, hi, label, ticksOnly) => {
+    const { ticks } = niceTicks(lo, hi), d0 = Math.min(lo, ticks[0]), d1 = Math.max(hi, ticks[ticks.length - 1]), sy = v => MT + ph * (1 - (v - d0) / (d1 - d0));
+    ticks.forEach(t => { s += `<line x1="${ML}" x2="${W - MR}" y1="${sy(t)}" y2="${sy(t)}" stroke="#ececec"/>` + text(ML - 8, sy(t) + 4, fmt(t), 'text-anchor="end"'); });
+    s += `<line x1="${ML}" x2="${ML}" y1="${MT}" y2="${MT + ph}" stroke="#222"/><line x1="${ML}" x2="${W - MR}" y1="${MT + ph}" y2="${MT + ph}" stroke="#222"/>`;
+    s += `<text transform="translate(16 ${MT + ph / 2}) rotate(-90)" text-anchor="middle" font-size="13" fill="#222">${esc(label)}</text>`;
+    return sy;
+  };
+  const bandX = i => ML + pw * (i + 0.5) / k, bw = pw / k;
+  const catAxis = () => G.forEach((g, i) => {
+    const x = bandX(i), rot = MB > 80;
+    s += rot ? `<text transform="translate(${x} ${MT + ph + 14}) rotate(-35)" text-anchor="end" font-size="12" fill="#222">${esc(g.name)}</text>` : text(x, MT + ph + 18, g.name, 'text-anchor="middle" fill="#222"');
+  }) || (s += `<text x="${ML + pw / 2}" y="${H - 8}" text-anchor="middle" font-size="13" fill="#222">${esc(M.xlab)}</text>`);
+  const letterTip = g => g.letter ? [`${tx.letter} ${g.letter}`, `${tx.shared}: ${G.filter(h => h !== g && h.letter && [...g.letter].some(c => h.letter.includes(c))).map(h => h.name).join(', ') || tx.none}`] : [];
+  const letterMark = (g, i, ytop) => g.letter ? `<text x="${bandX(i)}" y="${ytop - 8}" text-anchor="middle" font-size="17" font-weight="800" fill="#0a0a0a" ${tip([g.name, ...letterTip(g)], g.name)}>${esc(g.letter)}</text>` : '';
+  const jitterPts = (g, i, sy, r = 4.2) => {
+    if (!o.points) return ''; const rnd = seeded(7 + i * 131); let out = '';
+    g.vals.forEach((v, j) => { const x = bandX(i) + (rnd() - 0.5) * bw * 0.42; out += `<circle class="pt" cx="${x.toFixed(1)}" cy="${sy(v).toFixed(1)}" r="${r}" fill="#e8112d" stroke="#fff" stroke-width="1" style="animation-delay:${(0.2 + (j % 30) * 0.02).toFixed(2)}s" ${tip([g.name, `${M.ylab}: ${fmt(v)}`, `${tx.row} ${g.rows[j]}`], g.name)}/>`; });
+    return out;
+  };
+  const meanDiamond = (g, i, sy) => `<path d="M${bandX(i)} ${sy(g.mean) - 6} l6 6 l-6 6 l-6 -6z" fill="#fff" stroke="#222" stroke-width="1.4" ${tip([g.name, `${tx.mean}: ${fmt(g.mean)}`, `${tx.sd}: ${fmt(g.sd)} · ${tx.sem}: ${fmt(g.sem)}`, `n = ${g.n}`], g.name)}/>`;
+  const rangePad = (lo, hi, top) => { const r = (hi - lo) || Math.abs(hi) || 1; return [lo - 0.05 * r, hi + (top ? 0.12 : 0.05) * r]; };
+
+  if (type === 'box') {
+    const st = G.map(g => { const f = fivenum(g.vals), iqr = f[3] - f[1], lo = Math.min(...g.vals.filter(v => v >= f[1] - 1.5 * iqr)), hi = Math.max(...g.vals.filter(v => v <= f[3] + 1.5 * iqr)); return { f, lo, hi }; });
+    const [a, b] = rangePad(vmin, vmax, true), sy = yAxis(a, b, M.ylab); catAxis();
+    G.forEach((g, i) => { const { f, lo, hi } = st[i], x = bandX(i), bwid = Math.min(46, bw * 0.55);
+      s += `<g data-g="${esc(g.name)}"><line x1="${x}" x2="${x}" y1="${sy(lo)}" y2="${sy(hi)}" stroke="#222" stroke-width="1.5"/>` +
+        `<rect x="${x - bwid / 2}" y="${sy(f[3])}" width="${bwid}" height="${Math.max(1, sy(f[1]) - sy(f[3]))}" rx="3" fill="#f2f2f2" stroke="#222" stroke-width="1.5" ${tip([g.name, `n = ${g.n}`, `${tx.median}: ${fmt(f[2])}`, `${tx.q1}–${tx.q3}: ${fmt(f[1])} – ${fmt(f[3])}`, `${tx.whisk}: ${fmt(lo)} – ${fmt(hi)}`, `${tx.mean}: ${fmt(g.mean)}`], g.name)}/>` +
+        `<line x1="${x - bwid / 2}" x2="${x + bwid / 2}" y1="${sy(f[2])}" y2="${sy(f[2])}" stroke="#222" stroke-width="3" stroke-linecap="round"/></g>`;
+      s += jitterPts(g, i, sy) + meanDiamond(g, i, sy) + letterMark(g, i, sy(Math.max(hi, ...(o.points ? g.vals : [hi])))); });
+  } else if (type === 'violin') {
+    const rng = vmax - vmin || 1, ds = G.map(g => g.vals.length > 1 && new Set(g.vals).size > 1 ? kde(g.vals, Math.min(...g.vals) - 0.12 * rng, Math.max(...g.vals) + 0.12 * rng) : null);
+    const mx = Math.max(...ds.map(d => d ? Math.max(...d.ys) : 0)) || 1, [a, b] = rangePad(vmin - 0.1 * rng, vmax + 0.1 * rng, true), sy = yAxis(a, b, M.ylab); catAxis();
+    G.forEach((g, i) => { const d = ds[i], x = bandX(i), f = fivenum(g.vals);
+      if (d) { const w = bw * 0.45; const L = d.xs.map((v, j) => `${(x - w * d.ys[j] / mx).toFixed(1)},${sy(v).toFixed(1)}`), R = d.xs.map((v, j) => `${(x + w * d.ys[j] / mx).toFixed(1)},${sy(v).toFixed(1)}`).reverse();
+        s += `<polygon class="vio" points="${L.concat(R).join(' ')}" fill="#f2f2f2" stroke="#222" stroke-width="1.4" ${tip([g.name, `n = ${g.n}`, `${tx.median}: ${fmt(f[2])}`, `${tx.q1}–${tx.q3}: ${fmt(f[1])} – ${fmt(f[3])}`, `${tx.mean}: ${fmt(g.mean)}`], g.name)}/>`; }
+      s += `<line x1="${x}" x2="${x}" y1="${sy(f[1])}" y2="${sy(f[3])}" stroke="#222" stroke-width="4" stroke-linecap="round" opacity=".55"/>` + jitterPts(g, i, sy, 3.6) + meanDiamond(g, i, sy) + letterMark(g, i, sy(Math.max(...g.vals) + 0.1 * rng)); });
+  } else if (type === 'bar' || type === 'interval') {
+    const err = g => o.error === 'sd' ? [g.sd, g.sd, tx.sd] : o.error === 'ci' ? [g.mean - g.ciLo, g.ciHi - g.mean, tx.ci] : [g.sem, g.sem, tx.sem];
+    const lo0 = Math.min(...G.map(g => g.mean - err(g)[0]), ...(o.points ? [vmin] : [])), hi0 = Math.max(...G.map(g => g.mean + err(g)[1]), ...(o.points ? [vmax] : []));
+    const [a, b] = rangePad(type === 'bar' ? Math.min(0, lo0) : lo0, hi0, true), sy = yAxis(type === 'bar' ? Math.min(0, a) : a, b, M.ylab); catAxis();
+    G.forEach((g, i) => { const x = bandX(i), [el, eh, en] = err(g), bwid = Math.min(56, bw * 0.6), tp = [g.name, `${tx.mean}: ${fmt(g.mean)}`, `${en}: ± ${fmt(el === eh ? el : (eh + el) / 2)}${en === tx.ci ? ` (${fmt(g.ciLo)} – ${fmt(g.ciHi)})` : ''}`, `${tx.sd}: ${fmt(g.sd)} · n = ${g.n}`];
+      if (type === 'bar') s += `<rect class="bar" x="${x - bwid / 2}" y="${Math.min(sy(g.mean), sy(0))}" width="${bwid}" height="${Math.abs(sy(0) - sy(g.mean))}" rx="3" fill="#f2f2f2" stroke="#222" stroke-width="1.5" ${tip(tp, g.name)}/>`;
+      s += jitterPts(g, i, sy, 3.8) + `<g stroke="#222" stroke-width="1.8"><line x1="${x}" x2="${x}" y1="${sy(g.mean - el)}" y2="${sy(g.mean + eh)}"/><line x1="${x - 8}" x2="${x + 8}" y1="${sy(g.mean - el)}" y2="${sy(g.mean - el)}"/><line x1="${x - 8}" x2="${x + 8}" y1="${sy(g.mean + eh)}" y2="${sy(g.mean + eh)}"/></g>`;
+      s += `<circle cx="${x}" cy="${sy(g.mean)}" r="6" fill="${type === 'interval' ? '#fff' : '#222'}" stroke="#222" stroke-width="1.6" ${tip(tp, g.name)}/>` + letterMark(g, i, sy(Math.max(g.mean + eh, ...(o.points ? g.vals : [g.mean + eh])))); });
+  } else if (type === 'density') {
+    const rng = vmax - vmin || 1, ds = G.map(g => g.vals.length > 1 && new Set(g.vals).size > 1 ? kde(g.vals, vmin - 0.15 * rng, vmax + 0.15 * rng, 100) : null), ym = Math.max(...ds.map(d => d ? Math.max(...d.ys) : 0)) * 1.08 || 1;
+    const x0 = vmin - 0.15 * rng, x1 = vmax + 0.15 * rng, sx = v => ML + pw * (v - x0) / (x1 - x0), sy = v => MT + ph * (1 - v / ym);
+    niceTicks(x0, x1).ticks.forEach(t => { s += `<line x1="${sx(t)}" x2="${sx(t)}" y1="${MT}" y2="${MT + ph}" stroke="#f1f1f1"/>` + text(sx(t), MT + ph + 18, fmt(t), 'text-anchor="middle"'); });
+    niceTicks(0, ym, 4).ticks.forEach(t => { s += `<line x1="${ML}" x2="${W - MR}" y1="${sy(t)}" y2="${sy(t)}" stroke="#ececec"/>` + text(ML - 8, sy(t) + 4, fmt(t), 'text-anchor="end"'); });
+    s += `<line x1="${ML}" x2="${ML}" y1="${MT}" y2="${MT + ph}" stroke="#222"/><line x1="${ML}" x2="${W - MR}" y1="${MT + ph}" y2="${MT + ph}" stroke="#222"/>`;
+    s += `<text transform="translate(16 ${MT + ph / 2}) rotate(-90)" text-anchor="middle" font-size="13" fill="#222">${tx.dens}</text><text x="${ML + pw / 2}" y="${H - 8}" text-anchor="middle" font-size="13" fill="#222">${esc(M.ylab)}</text>`;
+    G.forEach((g, i) => { const d = ds[i]; if (!d) return; const c = PAL[i % PAL.length], pk = d.xs[d.ys.indexOf(Math.max(...d.ys))];
+      s += `<polygon class="area" points="${d.xs.map((v, j) => `${sx(v).toFixed(1)},${sy(d.ys[j]).toFixed(1)}`).join(' ')} ${sx(d.xs[d.xs.length - 1])},${sy(0)} ${sx(d.xs[0])},${sy(0)}" fill="${c}" fill-opacity=".16" stroke="${c}" stroke-width="2" ${tip([g.name, `n = ${g.n}`, `${tx.mean}: ${fmt(g.mean)} · ${tx.sd}: ${fmt(g.sd)}`, `${tx.maxd} ${fmt(pk)}`], g.name)}/>`; });
+    s += legend(G, tx);
+  } else if (type === 'ecdf') {
+    const rng = vmax - vmin || 1, x0 = vmin - 0.05 * rng, x1 = vmax + 0.05 * rng, sx = v => ML + pw * (v - x0) / (x1 - x0), sy = v => MT + ph * (1 - v);
+    niceTicks(x0, x1).ticks.forEach(t => { s += `<line x1="${sx(t)}" x2="${sx(t)}" y1="${MT}" y2="${MT + ph}" stroke="#f1f1f1"/>` + text(sx(t), MT + ph + 18, fmt(t), 'text-anchor="middle"'); });
+    [0, 0.25, 0.5, 0.75, 1].forEach(t => { s += `<line x1="${ML}" x2="${W - MR}" y1="${sy(t)}" y2="${sy(t)}" stroke="#ececec"/>` + text(ML - 8, sy(t) + 4, dec(t), 'text-anchor="end"'); });
+    s += `<line x1="${ML}" x2="${ML}" y1="${MT}" y2="${MT + ph}" stroke="#222"/><line x1="${ML}" x2="${W - MR}" y1="${MT + ph}" y2="${MT + ph}" stroke="#222"/>`;
+    s += `<text transform="translate(16 ${MT + ph / 2}) rotate(-90)" text-anchor="middle" font-size="13" fill="#222">${tx.cum}</text><text x="${ML + pw / 2}" y="${H - 8}" text-anchor="middle" font-size="13" fill="#222">${esc(M.ylab)}</text>`;
+    G.forEach((g, i) => { const c = PAL[i % PAL.length], v = [...g.vals].sort((p, q) => p - q), n = v.length; let d = `M${sx(x0)} ${sy(0)}`; v.forEach((x, j) => { d += ` L${sx(x).toFixed(1)} ${sy(j / n).toFixed(1)} L${sx(x).toFixed(1)} ${sy((j + 1) / n).toFixed(1)}`; }); d += ` L${sx(x1)} ${sy(1)}`;
+      s += `<path d="${d}" fill="none" stroke="${c}" stroke-width="2.2" data-g="${esc(g.name)}"/>`;
+      v.forEach((x, j) => { s += `<circle cx="${sx(x).toFixed(1)}" cy="${sy((j + 1) / n).toFixed(1)}" r="4" fill="${c}" fill-opacity=".001" stroke="none" ${tip([g.name, `${tx.cumTip} ${fmt(x)}: ${dec(Math.round((j + 1) / n * 100))}%`], g.name)}/>`; }); });
+    s += legend(G, tx, true);
+  } else if (type === 'qq') {
+    const pts = []; G.forEach((g, gi) => { const m = g.mean; g.vals.forEach((v, j) => pts.push({ r: v - m, g, gi, row: g.rows[j] })); });
+    pts.sort((p, q) => p.r - q.r); const n = pts.length, a = n <= 10 ? 3 / 8 : 0.5; pts.forEach((p, i) => { p.t = qnorm((i + 1 - a) / (n + 1 - 2 * a)); });
+    const tmin = pts[0].t, tmax = pts[n - 1].t, rmin = pts[0].r, rmax = pts[n - 1].r, rp = (rmax - rmin) * 0.06 || 1, sx = v => ML + pw * (v - tmin + 0.3) / (tmax - tmin + 0.6), r0 = rmin - rp, r1 = rmax + rp, sy = v => MT + ph * (1 - (v - r0) / (r1 - r0));
+    niceTicks(tmin - 0.3, tmax + 0.3).ticks.forEach(t => { s += `<line x1="${sx(t)}" x2="${sx(t)}" y1="${MT}" y2="${MT + ph}" stroke="#f1f1f1"/>` + text(sx(t), MT + ph + 18, fmt(t), 'text-anchor="middle"'); });
+    niceTicks(r0, r1).ticks.forEach(t => { s += `<line x1="${ML}" x2="${W - MR}" y1="${sy(t)}" y2="${sy(t)}" stroke="#ececec"/>` + text(ML - 8, sy(t) + 4, fmt(t), 'text-anchor="end"'); });
+    s += `<line x1="${ML}" x2="${ML}" y1="${MT}" y2="${MT + ph}" stroke="#222"/><line x1="${ML}" x2="${W - MR}" y1="${MT + ph}" y2="${MT + ph}" stroke="#222"/>`;
+    const rs = pts.map(p => p.r), q = fivenum(rs), z1 = qnorm(0.25), z3 = qnorm(0.75), slope = (q[3] - q[1]) / (z3 - z1), icpt = q[1] - slope * z1;
+    s += `<line x1="${sx(tmin - 0.3)}" y1="${sy(icpt + slope * (tmin - 0.3))}" x2="${sx(tmax + 0.3)}" y2="${sy(icpt + slope * (tmax + 0.3))}" stroke="#222" stroke-width="1.4" stroke-dasharray="5 4"/>`;
+    s += `<text transform="translate(16 ${MT + ph / 2}) rotate(-90)" text-anchor="middle" font-size="13" fill="#222">${tx.resX}</text><text x="${ML + pw / 2}" y="${H - 8}" text-anchor="middle" font-size="13" fill="#222">${tx.theoX}</text>`;
+    pts.forEach((p, i) => { s += `<circle class="pt" cx="${sx(p.t).toFixed(1)}" cy="${sy(p.r).toFixed(1)}" r="4.6" fill="${PAL[p.gi % PAL.length]}" stroke="#fff" stroke-width="1" style="animation-delay:${(0.1 + (i % 40) * 0.02).toFixed(2)}s" ${tip([p.g.name, `${tx.resid}: ${fmt(p.r)}`, `${tx.theo}: ${fmt(p.t)}`, `${tx.row} ${p.row}`], p.g.name)}/>`; });
+    s += legend(G, tx, false, true);
+  } else if (type === 'heatmap') {
+    const P = {}; (M.pairs || []).forEach(x => { P[x.a + '\u0001' + x.b] = x; P[x.b + '\u0001' + x.a] = { ...x, diff: x.diff == null ? null : -x.diff }; });
+    const cs = Math.min(70, Math.min(pw, ph - 10) / k), x0 = ML + (pw - cs * k) / 2, y0 = MT + 8;
+    const col = p => p == null ? '#f4f4f5' : p < 0.001 ? '#e8112d' : p < 0.01 ? '#f0586b' : p < o.alpha ? '#f9a6b0' : '#f4f4f5';
+    G.forEach((gi, i) => G.forEach((gj, j) => { const x = x0 + j * cs, y = y0 + i * cs;
+      if (i === j) { s += `<rect x="${x}" y="${y}" width="${cs}" height="${cs}" fill="#fff" stroke="#e4e4e7"/>`; return; }
+      const p = P[gi.name + '\u0001' + gj.name]; if (!p) return; const pv = p.p_adj;
+      const stars = pv < 0.001 ? '***' : pv < 0.01 ? '**' : pv < o.alpha ? '*' : 'ns';
+      s += `<g data-g="${esc(gi.name)}"><rect x="${x}" y="${y}" width="${cs}" height="${cs}" fill="${col(pv)}" stroke="#fff" stroke-width="2" rx="4" ${tip([`${gi.name} vs ${gj.name}`, `${tx.padj}: ${pv < 0.001 ? '< ' + dec('0.001') : fmt(pv)} (${pv < o.alpha ? tx.sig : tx.ns})`, p.diff == null ? '' : `${tx.diff}: ${fmt(p.diff)}`].filter(Boolean), gi.name)}/>` +
+        `<text x="${x + cs / 2}" y="${y + cs / 2 + 5}" text-anchor="middle" font-size="${stars === 'ns' ? 12 : 16}" font-weight="700" fill="${pv < 0.01 ? '#fff' : '#222'}" pointer-events="none">${stars}</text></g>`; }));
+    G.forEach((g, i) => { s += text(x0 - 8, y0 + i * cs + cs / 2 + 4, g.name, 'text-anchor="end" fill="#222"') + `<text transform="translate(${x0 + i * cs + cs / 2} ${y0 + k * cs + 14}) rotate(-35)" text-anchor="end" font-size="12" fill="#222">${esc(g.name)}</text>`; });
+  } else if (type === 'interaction') {
+    const A = M.levelsA, B = M.levelsB, cell = (a, b) => { const g = G.find(x => x.name === a + ' | ' + b); return g; };
+    const means = []; B.forEach(b => A.forEach(a => { const g = cell(a, b); if (g) means.push(g.mean - g.sem, g.mean + g.sem); }));
+    const [lo, hi] = rangePad(Math.min(...means), Math.max(...means), false), sy = yAxis(lo, hi, M.ylab), sx = i => ML + pw * (i + 0.5) / A.length;
+    A.forEach((a, i) => { s += text(sx(i), MT + ph + 18, a, 'text-anchor="middle" fill="#222"'); });
+    s += `<text x="${ML + pw / 2}" y="${H - 8}" text-anchor="middle" font-size="13" fill="#222">${esc(M.nameA)}</text>`;
+    B.forEach((b, bi) => { const c = PAL[bi % PAL.length], pts = A.map((a, i) => ({ g: cell(a, b), i })).filter(p => p.g);
+      s += `<polyline points="${pts.map(p => `${sx(p.i)},${sy(p.g.mean)}`).join(' ')}" fill="none" stroke="${c}" stroke-width="2.4" data-g="${esc(b)}"/>`;
+      pts.forEach(p => { const g = p.g; s += `<g stroke="${c}" stroke-width="1.8"><line x1="${sx(p.i)}" x2="${sx(p.i)}" y1="${sy(g.mean - g.sem)}" y2="${sy(g.mean + g.sem)}"/></g><circle cx="${sx(p.i)}" cy="${sy(g.mean)}" r="6" fill="${c}" stroke="#fff" stroke-width="1.5" ${tip([`${M.nameA}: ${A[p.i]} · ${M.nameB}: ${b}`, `${tx.mean}: ${fmt(g.mean)} ± ${fmt(g.sem)} (${tx.sem})`, `n = ${g.n}`], b)}/>`; }); });
+    s += `<g font-size="12">${B.map((b, bi) => `<g data-g="${esc(b)}" transform="translate(${W - MR - 6} ${MT + 6 + bi * 18})"><rect x="-${6 + 7 * Math.max(...B.map(x => String(x).length))}" y="-12" width="${14 + 7 * Math.max(...B.map(x => String(x).length)) + 8}" height="18" fill="#fff" fill-opacity=".001"/><circle cx="-${6 + 7 * Math.max(...B.map(x => String(x).length))}" cy="-3" r="5" fill="${PAL[bi % PAL.length]}"/><text x="-${7 * Math.max(...B.map(x => String(x).length))}" y="1" fill="#222">${esc(b)}</text></g>`).join('')}</g>`;
+  }
+  return s + '</svg>';
+
+  function legend(Gs, tx2, bottomRight, left) {
+    const wmax = 8 + 7 * Math.max(...Gs.map(g => g.name.length)), x = left ? ML + 14 : W - MR - wmax - 10, y0 = bottomRight ? MT + ph - 18 * Gs.length - 6 : MT + 8;
+    return `<g font-size="12">${Gs.map((g, i) => `<g data-g="${esc(g.name)}" transform="translate(${x} ${y0 + i * 18})"><rect x="-4" y="-12" width="${wmax + 14}" height="18" fill="#fff" fill-opacity=".001" ${tip([g.name, `n = ${g.n}`, `${tx.mean}: ${fmt(g.mean)}`], g.name)}/><circle cx="4" cy="-3" r="5" fill="${PAL[i % PAL.length]}"/><text x="14" y="1" fill="#222">${esc(g.name)}</text></g>`).join('')}</g>`;
+  }
+}

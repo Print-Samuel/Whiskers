@@ -37,8 +37,6 @@
     <div data-reveal><b>SVG · PNG · R</b><span data-i="stat3"></span></div>
   </div>
 </section>
-<div class="ticker" aria-hidden="true"><div class="track"><span>Shapiro–Wilk</span><span>Brown–Forsythe</span><span>ANOVA</span><span>Welch</span><span>Kruskal–Wallis</span><span>Tukey</span><span>Games–Howell</span><span>Dunn</span><span>Mann–Whitney</span><span>η²</span><span>Shapiro–Wilk</span><span>Brown–Forsythe</span><span>ANOVA</span><span>Welch</span><span>Kruskal–Wallis</span><span>Tukey</span><span>Games–Howell</span><span>Dunn</span><span>Mann–Whitney</span><span>η²</span></div></div>
-
 <section class="checks">
   <h2 data-reveal data-i="checks_h"></h2><p class="lead" data-i="checks_s"></p>
   <div class="cards">
@@ -66,7 +64,7 @@
     <h2 data-i="s2"></h2>
     <div class="form" id="form"></div>
     <div class="preview" id="preview"></div>
-    <div class="alert warn" id="idwarn" hidden></div>
+    <div id="checks" class="checkslist" hidden></div>
     <div class="alert warn" id="dropped" hidden></div>
     <div class="row"><button id="run" class="pill primary" type="button" data-i="run"></button></div>
   </div>
@@ -74,10 +72,12 @@
   <div id="results" hidden>
     <h2 data-i="s3"></h2>
     <div class="cards four" id="fourchecks"></div>
+    <div class="chartbar"><div class="tabs" id="charttabs" role="tablist"></div><div class="opts" id="chartopts"></div></div>
     <div class="resultcard">
       <div class="plot" id="plot"></div>
       <div class="side" id="side"></div>
     </div>
+    <p class="charthelp" id="charthelp"></p>
     <p class="note" id="lettersnote"></p>
     <div class="explain" id="explain">
       <h3 class="eh" data-i="explain_h"></h3>
@@ -101,6 +101,7 @@
 </section>
 </main>
 <footer><span data-i="foot"></span> · <a href="https://github.com/Print-Samuel/whiskers">GitHub</a> · <a href="https://polyformproject.org/licenses/noncommercial/1.0.0">PolyForm Noncommercial 1.0.0</a></footer>
+<div id="tip" class="tip" role="tooltip" hidden></div>
 <script src="read-excel-file.min.js"></script>
 <script type="module" src="js/app.js"></script>
 </body>

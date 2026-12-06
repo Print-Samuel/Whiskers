@@ -102,6 +102,16 @@ set.seed(1); d <- data.frame(g = rep(c('Col-0','mut-1'), each = 10), f = rep(rep
 r <- anova_two_way(d, 'v', 'g', 'f'); stopifnot(all(c(r$cells$pairs$a, r$cells$pairs$b) %in% names(r$cells$letters)), nrow(r$cells$pairs) == 6)
 r1 <- compare_groups(data.frame(y = rnorm(30), g = rep(c('a-b','c-d','e-f'), each = 10)), 'y', 'g', test = 'anova'); stopifnot(all(r1$pairs$a %in% c('a-b','c-d','e-f')))
 'OK'`);
+await t('every chart type draws to SVG without error (one-factor, two-factor cells, k = 2)', `
+d <- PlantGrowth; names(d) <- c('v', 'g'); r <- compare_groups(d, 'v', 'g')
+for (ty in c('box','violin','bar','interval','density','ecdf','qq')) for (er in c('sem','sd','ci')) {
+  f <- plot_groups(d, 'v', 'g', r, type = ty, error = er, points = (er != 'sd')); stopifnot(file.exists(f), file.size(f) > 2000)
+}
+d2 <- d[d$g != 'trt2', ]; r2 <- compare_groups(d2, 'v', 'g')
+for (ty in c('violin','bar','interval','density','ecdf','qq')) stopifnot(file.size(plot_groups(d2, 'v', 'g', r2, type = ty)) > 2000)
+tg <- anova_two_way(ToothGrowth, 'len', 'supp', 'dose'); for (ty in c('violin','bar','interval','qq')) stopifnot(file.size(plot_groups(tg$data, 'y', 'g', tg$cells, type = ty)) > 2000)
+ok <- tryCatch({ plot_groups(d, 'v', 'g', type = 'nope'); 'no' }, error = function(e) 'yes'); stopifnot(ok == 'yes')
+'OK'`);
 // 6. page API and JSON
 await t('JSON writer: nested lists, named vectors, NA, quotes/newlines/unicode, data frames round-trip through JSON.parse', `
 bs <- intToUtf8(92)

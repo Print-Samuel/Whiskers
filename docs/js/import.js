@@ -91,7 +91,7 @@ export function suggestLayout(info) {
 
 // -> { group:[], value:[], factor2?:[], dropped:[{row, col, text, why}], n, groups:[names in order of appearance] }
 export function buildDataset(info, layout) {
-  const out = { group: [], value: [], dropped: [], n: 0, groups: [] };
+  const out = { group: [], value: [], row: [], dropped: [], n: 0, groups: [], blank: 0 };
   const first = info.headerRow + 2; // spreadsheet row number of the first body row (1-based)
   const note = (r, col, text, why) => { if (out.dropped.length < 50) out.dropped.push({ row: first + r, col: info.names[col], text, why }); out.droppedTotal = (out.droppedTotal || 0) + 1; };
   const addGroup = g => { if (!out.groups.includes(g)) out.groups.push(g); };
@@ -100,9 +100,9 @@ export function buildDataset(info, layout) {
     layout.cols.forEach(j => addGroup(info.names[j]));
     info.body.forEach((r, i) => layout.cols.forEach(j => {
       const x = toNumber(r[j]);
-      if (x === null) return;
+      if (x === null) { out.blank++; return; }
       if (Number.isNaN(x)) { note(i, j, cellText(r[j]), 'not-a-number'); return; }
-      out.group.push(info.names[j]); out.value.push(x);
+      out.group.push(info.names[j]); out.value.push(x); out.row.push(first + i);
     }));
   } else if (layout.mode === 'long') {
     if (layout.group == null || layout.value == null) throw new Error('NEED_COLUMNS');
@@ -110,11 +110,11 @@ export function buildDataset(info, layout) {
     if (layout.factor2 != null) out.factor2 = [];
     info.body.forEach((r, i) => {
       const x = toNumber(r[layout.value]), g = cellText(r[layout.group]), f = layout.factor2 != null ? cellText(r[layout.factor2]) : null;
-      if (x === null) return;
+      if (x === null) { out.blank++; return; }
       if (Number.isNaN(x)) { note(i, layout.value, cellText(r[layout.value]), 'not-a-number'); return; }
       if (g === '') { note(i, layout.group, '', 'no-group'); return; }
       if (f === '') { note(i, layout.factor2, '', 'no-group'); return; }
-      out.group.push(g); out.value.push(x); if (f !== null) out.factor2.push(f); addGroup(g);
+      out.group.push(g); out.value.push(x); out.row.push(first + i); if (f !== null) out.factor2.push(f); addGroup(g);
     });
   } else throw new Error('NO_LAYOUT');
   out.n = out.value.length; out.droppedTotal = out.droppedTotal || 0;

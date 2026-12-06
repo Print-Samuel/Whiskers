@@ -17,15 +17,19 @@ export function loadCode(st, lang = 'en') {
 }
 export function analysisCode(st) {
   const { opts, ds, ylab } = st;
+  const ch = st.chart || { type: 'box', error: 'sem', points: true }, rType = ['violin', 'bar', 'interval', 'density', 'ecdf', 'qq'].includes(ch.type) ? ch.type : 'box';
+  const extra = (rType !== 'box' ? `, type = ${q(rType)}` : '') + (['bar', 'interval'].includes(rType) ? `, error = ${q(ch.error)}` : '') + (['bar', 'interval', 'violin'].includes(rType) && !ch.points ? ', points = FALSE' : '');
+  const note = ['heatmap', 'interaction'].includes(ch.type) ? `# the ${ch.type === 'heatmap' ? 'p-value heatmap' : 'interaction plot'} is only in the web version; the box plot is drawn here\n` : '';
   const two = !!ds.factor2;
-  if (two) return `res <- anova_two_way(long, "value", "group", "factor2", alpha = ${opts.alpha})\nres$table   # ANOVA table\nres$cells$letters\nplot_groups(res$data, "y", "g", res$cells, file = "whiskers.svg", ylab = ${q(ylab)})`;
-  return `res <- compare_groups(long, "value", "group", alpha = ${opts.alpha}, test = ${q(opts.test)})\nres$describe\nres$assumptions\nres$omnibus\nres$pairs\nres$letters\nplot_groups(long, "value", "group", res, file = "whiskers.svg", ylab = ${q(ylab)})`;
+  if (two) return `res <- anova_two_way(long, "value", "group", "factor2", alpha = ${opts.alpha})\nres$table   # ANOVA table\nres$cells$letters\n${note}plot_groups(res$data, "y", "g", res$cells, file = "whiskers.svg", ylab = ${q(ylab)}${extra})`;
+  return `res <- compare_groups(long, "value", "group", alpha = ${opts.alpha}, test = ${q(opts.test)})\nres$describe\nres$assumptions\nres$omnibus\nres$pairs\nres$letters\n${note}plot_groups(long, "value", "group", res, file = "whiskers.svg", ylab = ${q(ylab)}${extra})`;
 }
+const rType2 = st => ['violin', 'bar', 'interval', 'density', 'ecdf', 'qq'].includes((st.chart || {}).type) ? st.chart.type : 'box';
 export function script(st, lang = 'en') { return `source("whiskers.R")\n\n${loadCode(st, lang)}\n\n${analysisCode(st)}\n`; }
 export function rmd(st, lang = 'en') {
   const es = lang === 'es', H = es ? ['Datos', 'Análisis', 'Figura', 'Métodos'] : ['Data', 'Analysis', 'Figure', 'Methods'], title = es ? 'Análisis con Whiskers' : 'Whiskers analysis';
   const two = !!st.ds.factor2;
-  return `---\ntitle: ${q(title)}\noutput: html_document\n---\n\n\`\`\`{r setup, include=FALSE}\nknitr::opts_chunk$set(echo = TRUE, fig.width = 6, fig.height = 4.4)\nsource("whiskers.R")   ${es ? '# descárgalo desde la página de Whiskers' : '# download it from the Whiskers page'}\n\`\`\`\n\n## ${H[0]}\n\n\`\`\`{r data}\n${loadCode(st)}\n\`\`\`\n\n## Analysis\n\n\`\`\`{r analysis}\n${two ? `res <- anova_two_way(long, "value", "group", "factor2", alpha = ${st.opts.alpha})\nres$table\nres$cells$letters` : `res <- compare_groups(long, "value", "group", alpha = ${st.opts.alpha}, test = ${q(st.opts.test)})\nres$describe\nres$assumptions\nres$omnibus\nres$pairs\nres$letters`}\n\`\`\`\n\n## ${H[2]}\n\n\`\`\`{r figure}\n${two ? `draw_groups(res$data, "y", "g", res$cells, ylab = ${q(st.ylab)})` : `draw_groups(long, "value", "group", res, ylab = ${q(st.ylab)})`}\n\`\`\`\n\n## ${H[3]}\n\n${st.methods || ''}\n`;
+  return `---\ntitle: ${q(title)}\noutput: html_document\n---\n\n\`\`\`{r setup, include=FALSE}\nknitr::opts_chunk$set(echo = TRUE, fig.width = 6, fig.height = 4.4)\nsource("whiskers.R")   ${es ? '# descárgalo desde la página de Whiskers' : '# download it from the Whiskers page'}\n\`\`\`\n\n## ${H[0]}\n\n\`\`\`{r data}\n${loadCode(st)}\n\`\`\`\n\n## Analysis\n\n\`\`\`{r analysis}\n${two ? `res <- anova_two_way(long, "value", "group", "factor2", alpha = ${st.opts.alpha})\nres$table\nres$cells$letters` : `res <- compare_groups(long, "value", "group", alpha = ${st.opts.alpha}, test = ${q(st.opts.test)})\nres$describe\nres$assumptions\nres$omnibus\nres$pairs\nres$letters`}\n\`\`\`\n\n## ${H[2]}\n\n\`\`\`{r figure}\n${two ? `draw_chart(res$data, "y", "g", type = ${q(rType2(st))}, res = res$cells, ylab = ${q(st.ylab)})` : `draw_chart(long, "value", "group", type = ${q(rType2(st))}, res = res, ylab = ${q(st.ylab)})`}\n\`\`\`\n\n## ${H[3]}\n\n${st.methods || ''}\n`;
 }
 
 export let DEC = '.';

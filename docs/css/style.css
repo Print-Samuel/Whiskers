@@ -7,7 +7,7 @@ a{color:inherit}
 .nav nav{display:flex;gap:22px;align-items:center}.nav nav a{text-decoration:none;font-size:15px}
 main{max-width:1120px;margin:0 auto;padding:0 5vw}
 .hero{padding:9vh 0 6vh}
-h1{font-size:clamp(52px,10vw,128px);line-height:.95;letter-spacing:-.05em;margin:0 0 24px;font-weight:800}
+h1{font-size:clamp(44px,6.4vw,100px);line-height:.95;letter-spacing:-.05em;margin:0 0 24px;font-weight:800}
 h2{font-size:clamp(28px,4vw,44px);letter-spacing:-.035em;margin:0 0 12px}
 h3{letter-spacing:-.02em;margin:28px 0 8px}
 .red{color:var(--red)}
@@ -67,7 +67,8 @@ body{overflow-x:clip}
 .blob{position:absolute;border-radius:50%;filter:blur(60px);opacity:.5;z-index:-1;transform:translate(var(--mx,0),var(--my,0));transition:transform .6s ease-out;animation:float 14s ease-in-out infinite}
 .b1{width:340px;height:340px;background:#ffd0d6;top:-80px;right:6%}.b2{width:260px;height:260px;background:#ffe6c7;bottom:40px;left:-60px;animation-delay:-5s}.b3{width:200px;height:200px;background:#e8d9ff;top:30%;left:42%;animation-delay:-9s}
 @keyframes float{50%{margin-top:-26px}}
-.herogrid{display:grid;grid-template-columns:minmax(0,1.15fr) minmax(0,.85fr);gap:30px;align-items:center}
+.herogrid{display:grid;grid-template-columns:minmax(0,1.3fr) minmax(0,.7fr);gap:28px;align-items:center}
+.herogrid h1{overflow-wrap:break-word;hyphens:manual}.heroviz{position:relative;z-index:1;min-width:0}
 .hero h1 .line{display:inline-block;animation:rise .9s cubic-bezier(.2,.8,.2,1) both}.hero h1 .red{animation-delay:.15s}
 .grad{padding-right:.08em;background:linear-gradient(100deg,var(--red),#ff6a3d 55%,var(--red));background-size:200% 100%;-webkit-background-clip:text;background-clip:text;color:transparent;animation:rise .9s .15s cubic-bezier(.2,.8,.2,1) both,shine 5s linear infinite}
 @keyframes shine{to{background-position:-200% 0}}
@@ -82,15 +83,11 @@ body{overflow-x:clip}
 @keyframes draw{to{stroke-dashoffset:0}}@keyframes grow{from{transform:scaleY(0);opacity:0}to{transform:none;opacity:1}}
 @keyframes ptin{from{opacity:0;transform:scale(0)}to{opacity:1;transform:none}}
 @keyframes bob{50%{transform:translateY(-5px)}}
-.ticker{overflow:hidden;border-block:1px solid var(--line);margin:10px 0;background:#fff;mask-image:linear-gradient(90deg,transparent,#000 8%,#000 92%,transparent)}
-.ticker .track{display:flex;gap:42px;width:max-content;padding:14px 0;animation:marquee 38s linear infinite;font:600 15px ui-monospace,Menlo,Consolas,monospace;color:var(--mute)}
-.ticker span::before{content:"●";color:var(--red);margin-right:14px;font-size:9px;vertical-align:middle}.ticker:hover .track{animation-play-state:paused}
-@keyframes marquee{to{transform:translateX(-50%)}}
 [data-reveal]{opacity:0;transform:translateY(26px);transition:opacity .7s ease,transform .7s cubic-bezier(.2,.8,.2,1)}[data-reveal].in{opacity:1;transform:none}
 .cards article:nth-child(2){transition-delay:.08s}.cards article:nth-child(3){transition-delay:.16s}.cards article:nth-child(4){transition-delay:.24s}
 .cards article,.cards .c,.xcard{transition:transform .25s,box-shadow .25s,background .25s}
 .cards article:hover,.cards .c:hover,.xcard:hover{transform:translateY(-5px);box-shadow:0 14px 34px rgba(0,0,0,.09);background:#fff}
-.cards article i{transition:transform .4s cubic-bezier(.3,1.6,.5,1),background .25s}.cards article:hover i{transform:rotate(360deg) scale(1.1);background:var(--red)}
+.cards article i{transition:background .25s}.cards article:hover i{background:var(--red)}
 .pill{transition:transform .18s,box-shadow .18s,background .2s}.pill:hover{transform:translateY(-2px);box-shadow:0 8px 20px rgba(0,0,0,.12)}.pill:active{transform:translateY(1px) scale(.97)}
 .pill.primary{background-image:linear-gradient(110deg,var(--red),#ff4a3a);box-shadow:0 8px 22px rgba(232,17,45,.28)}
 .drop{transition:all .25s}.drop:hover{border-color:var(--red);background:#fff5f6}.drop.over{transform:scale(1.015);box-shadow:0 0 0 6px rgba(232,17,45,.12);animation:pulse 1s infinite}
@@ -119,3 +116,21 @@ tbody tr{transition:background .15s}tbody tr:hover{background:#fff1f2}
 .xcard.ok::before{content:"✓";background:#dcfce7;color:#14532d}.xcard.warn::before{content:"!";background:#fef3c7;color:#78350f}
 .xcard.warn{border-color:#fde68a}.xcard.ok{border-color:#bbf7d0}
 @media (prefers-reduced-motion:reduce){*,*::before,*::after{animation:none!important;transition:none!important}[data-reveal],.xcard{opacity:1!important;transform:none!important}}
+
+/* column checks */
+.checkslist{margin:6px 0 4px;display:grid;gap:8px}.checkslist .alert{margin:0;display:flex;gap:10px;align-items:flex-start;font-size:14.5px;animation:rise .35s both}
+.alert.info{background:#e8f0fe;color:#1e3a8a}
+.pill:disabled{opacity:.45;cursor:not-allowed;transform:none;box-shadow:none}
+/* chart bar, tooltip */
+.chartbar{display:flex;flex-wrap:wrap;gap:10px 18px;align-items:center;justify-content:space-between;margin:18px 0 10px}
+.tabs{display:flex;gap:6px;flex-wrap:wrap}.tab{font:inherit;font-size:13.5px;font-weight:600;border:1.5px solid var(--line);background:#fff;border-radius:999px;padding:6px 14px;cursor:pointer;transition:all .18s}
+.tab:hover{border-color:var(--ink);transform:translateY(-1px)}.tab.on{background:var(--ink);border-color:var(--ink);color:#fff}
+.opts{display:flex;gap:14px;align-items:center;font-size:13.5px;color:#333}.opts label{display:flex;gap:6px;align-items:center;cursor:pointer}.opts select{font:inherit;border:1px solid #c9c9cf;border-radius:8px;padding:4px 8px;background:#fff}
+.opts input[type=checkbox]{accent-color:var(--red);width:16px;height:16px}
+.charthelp{margin:12px 2px 2px;color:#333;font-size:14.5px;max-width:860px}.charthelp::before{content:"ⓘ ";color:var(--red)}
+.plot svg.chart{width:100%;max-width:760px;height:auto;touch-action:manipulation}
+.chart [data-tip]{cursor:crosshair}.chart [data-g]{transition:opacity .18s}.chart .dim{opacity:.18}
+.chart .pt{transform-box:fill-box;transform-origin:center;animation:dot .45s cubic-bezier(.3,1.6,.5,1) both;transition:transform .15s}.chart .pt:hover{transform:scale(1.6)}
+.chart .bar,.chart .vio,.chart .area{transition:filter .15s}.chart .bar:hover,.chart .vio:hover,.chart .area:hover{filter:brightness(.93)}
+.tip{position:fixed;z-index:50;pointer-events:none;background:#0a0a0a;color:#fff;border-radius:12px;padding:9px 12px;font-size:12.5px;line-height:1.45;max-width:280px;box-shadow:0 10px 30px rgba(0,0,0,.28);display:flex;flex-direction:column;gap:1px}
+.tip[hidden]{display:none}.tip b{font-size:13px;color:#ff8a98}.tip span{color:#e4e4e7}

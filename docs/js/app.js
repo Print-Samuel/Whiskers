@@ -4,6 +4,8 @@ import * as engine from './engine.js';
 import * as rc from './rcode.js';
 import { explain } from './explain.js';
 import { initFx, popResults } from './fx.js';
+import { drawChart, CHARTS } from './charts.js';
+import { validate } from './checks.js';
 
 const $ = id => document.getElementById(id);
 const esc = s => String(s ?? '').replace(/[&<>"]/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]));
@@ -11,7 +13,7 @@ let lang = (localStorage.getItem('wh_lang') || (navigator.language || 'en').slic
 try { lang = localStorage.getItem('wh_lang') || lang; } catch {}
 const t = k => T[lang][k] ?? k;
 const dec = x => lang === 'es' ? String(x).replace('.', ',') : String(x);
-const S = { sheets: [], si: 0, example: false, header: 0, layout: null, info: null, file: null, alpha: 0.05, test: 'auto', ylab: 'Value', last: null };
+const S = { chart: 'box', points: true, error: 'sem', checks: [], sheets: [], si: 0, example: false, header: 0, layout: null, info: null, file: null, alpha: 0.05, test: 'auto', ylab: 'Value', last: null };
 let rState = 'loading';
 
 function applyLang() {
@@ -107,19 +109,26 @@ function dataset() { try { return buildDataset(S.info, S.layout); } catch (e) { 
 function renderPreview() {
   const rows = S.sheets[S.si].data.slice(S.header, S.header + 7), nc = Math.min(8, Math.max(...rows.map(r => r.length)));
   $('preview').innerHTML = `<div class="tablewrap"><table><thead><tr>${S.info.names.slice(0, nc).map(n => `<th>${esc(n)}</th>`).join('')}</tr></thead><tbody>${S.info.body.slice(0, 6).map(r => `<tr>${Array.from({ length: nc }, (_, j) => `<td>${esc(r[j] instanceof Date ? r[j].toISOString().slice(0, 10) : r[j])}</td>`).join('')}</tr>`).join('')}</tbody></table></div><p class="note">${S.info.nRows} ${t('rows')}</p>`;
-  const idw = $('idwarn'), vc = S.layout.mode === 'long' ? S.info.cols[S.layout.value] : null;
-  idw.hidden = !(vc && vc.id); if (vc && vc.id) idw.textContent = '⚠ “' + vc.name + '” ' + t('warn_id');
   const ds = dataset(), d = $('dropped');
   if (ds.droppedTotal) {
     d.hidden = false;
     d.innerHTML = `<b>${t('dropped_h')} (${ds.droppedTotal})</b><br>${t('dropped_t')}<ul>${ds.dropped.slice(0, 8).map(x => `<li>${t('row')} ${x.row}, ${esc(x.col)}: “${esc(x.text)}”</li>`).join('')}</ul>`;
   } else d.hidden = true;
+  renderChecks(ds);
+}
+function renderChecks(ds) {
+  const list = validate(S.info, S.layout, ds, lang); S.checks = list;
+  const el = $('checks'), bad = list.some(c => c.level === 'error');
+  el.hidden = !list.length;
+  el.innerHTML = list.map(c => `<div class="alert ${c.level === 'error' ? 'error' : c.level}" role="alert"><b>${c.level === 'error' ? '⛔' : c.level === 'warn' ? '⚠' : 'ℹ'}</b><span>${esc(c.text)}</span></div>`).join('');
+  $('run').disabled = bad; $('run').title = bad ? t('run_blocked') : '';
 }
 
 // ---------- run ----------
 function errText(e) { const m = String(e && e.message || e); return m.replace(/^Error in [^:]*:\s*/, ''); }
 async function runAnalysis() {
   showErr(''); const ds = dataset();
+  if (S.checks.some(c => c.level === 'error')) return;
   if (ds.error) return showErr(t('err_cols'));
   if (S.layout.mode === 'long' && S.layout.factor2 != null && S.layout.factor2 === S.layout.group) return showErr(t('err_same'));
   const btn = $('run'); btn.disabled = true; btn.textContent = t('running');
@@ -128,12 +137,36 @@ async function runAnalysis() {
     const j = await engine.run(ds, opts);
     S.last = { j, ds, opts }; renderResults(); $('results').scrollIntoView({ behavior: 'smooth' });
   } catch (e) { showErr(t('err_run') + trR(errText(e), lang)); }
-  btn.disabled = false; btn.textContent = t('run');
+  btn.disabled = S.checks.some(c => c.level === 'error'); btn.textContent = t('run');
 }
 const arr = x => x == null ? [] : [].concat(x);
 const X = x => rc.fx(x);
-function pTxt(p) { return p == null ? '—' : p < 0.001 ? '< 0.001' : dec(p.toFixed(3)); }
+function pTxt(p) { return p == null ? '—' : p < 0.001 ? '< ' + dec('0.001') : dec(p.toFixed(3)); }
 function tbl(cols, rows) { return `<div class="tablewrap"><table><thead><tr>${cols.map(c => `<th class="${c.n ? 'n' : ''}">${esc(c.h)}</th>`).join('')}</tr></thead><tbody>${rows.map(r => `<tr>${cols.map(c => `<td class="${c.n ? 'n' : ''}">${esc(c.f(r))}</td>`).join('')}</tr>`).join('')}</tbody></table></div>`; }
+const arrOf = x => x == null ? [] : [].concat(x);
+function availableCharts() { const { j } = S.last, two = j.kind === 'two', r = two ? j.cells : j.res; return CHARTS.filter(c => c === 'interaction' ? two : c === 'heatmap' ? arrOf(r.pairs).length > 0 && arrOf(r.describe).length > 2 : true); }
+function chartModel() {
+  const { j, ds, opts } = S.last, two = j.kind === 'two', r = two ? j.cells : j.res;
+  const desc = Object.fromEntries(arrOf(r.describe).map(d => [d.group, d])), names = arrOf(r.order).length ? arrOf(r.order) : arrOf(r.describe).map(d => d.group);
+  const key = i => two ? ds.group[i] + ' | ' + ds.factor2[i] : ds.group[i];
+  const groups = names.map(nm => { const vals = [], rows = []; ds.value.forEach((v, i) => { if (key(i) === nm) { vals.push(v); rows.push(ds.row[i]); } }); const d = desc[nm] || {}; return { name: nm, vals, rows, letter: (r.letters || {})[nm], mean: d.mean, sd: d.sd, sem: d.sem, ciLo: d.ci95_low, ciHi: d.ci95_high, n: d.n }; });
+  const M = { groups, ylab: opts.ylab, xlab: opts.xlab, pairs: arrOf(r.pairs) };
+  if (two) { M.levelsA = [...new Set(ds.group)]; M.levelsB = [...new Set(ds.factor2)]; M.nameA = termName('g'); M.nameB = termName('f'); }
+  return M;
+}
+function renderChartArea() {
+  const { j, opts } = S.last, av = availableCharts(); if (!av.includes(S.chart)) S.chart = 'box';
+  $('charttabs').innerHTML = av.map(c => `<button type="button" role="tab" class="tab ${c === S.chart ? 'on' : ''}" aria-selected="${c === S.chart}" data-chart="${c}">${t('ch_' + c)}</button>`).join('');
+  const withPts = ['box', 'violin', 'bar', 'interval'].includes(S.chart), withErr = ['bar', 'interval'].includes(S.chart);
+  $('chartopts').innerHTML = (withPts ? `<label><input type="checkbox" id="o_pts" ${S.points ? 'checked' : ''}> ${t('opt_points')}</label>` : '') + (withErr ? `<label>${t('opt_error')} <select id="o_err">${['sem', 'sd', 'ci'].map(e => `<option value="${e}" ${S.error === e ? 'selected' : ''}>${t('err_' + e)}</option>`).join('')}</select></label>` : '');
+  if ($('o_pts')) $('o_pts').onchange = e => { S.points = e.target.checked; renderChartArea(); };
+  if ($('o_err')) $('o_err').onchange = e => { S.error = e.target.value; renderChartArea(); };
+  $('charthelp').textContent = t('help_' + S.chart) + ' ' + t('chart_hint');
+  S.curSvg = S.chart === 'r' ? j.svg : drawChart(S.chart, chartModel(), { lang, points: S.points, error: S.error, alpha: opts.alpha });
+  $('plot').innerHTML = S.curSvg.replace(/^<\?xml[^>]*\?>\s*/, '');
+  const sv = $('plot').querySelector('svg'); if (sv) sv.classList.add('draw');
+  const rs = $('rcode'); if (rs && S.last) rs.textContent = rc.script(rState0(), lang);
+}
 function termName(term) {
   const g = S.info.names[S.layout.group], f = S.layout.factor2 != null ? S.info.names[S.layout.factor2] : 'f';
   return term === 'Residuals' ? t('residuals') : term === 'g' ? g : term === 'f' ? f : term === 'g:f' ? g + ' × ' + f : term;
@@ -146,11 +179,11 @@ function renderResults() {
     chk(asm.normal, t('c1_h'), 'p = ' + pTxt(asm.shapiro_p), 'Shapiro–Wilk') +
     chk(asm.equal_var, t('c2_h'), 'p = ' + pTxt(asm.levene_p), 'Brown–Forsythe') +
     `<div class="c"><small>${t('chosen')}</small><b style="font-size:20px">${esc(trR(r.omnibus.name, lang))}</b><span class="note">${t('p')} = ${pTxt(r.omnibus.p)}</span></div>` +
-    `<div class="c"><small>${t('posthoc')}</small><b style="font-size:20px">${esc(trR(r.posthoc_method, lang) || '—')}</b><span class="note">α = ${opts.alpha}</span></div>`;
-  $('plot').innerHTML = j.svg.replace(/^<\?xml[^>]*\?>\s*/, '');
+    `<div class="c"><small>${t('posthoc')}</small><b style="font-size:20px">${esc(trR(r.posthoc_method, lang) || '—')}</b><span class="note">α = ${dec(opts.alpha)}</span></div>`;
+  renderChartArea();
   const mainP = two ? (j.anova.find(x => x.term !== 'Residuals' && x.p != null) || {}).p : r.omnibus.p;
   const sig = mainP != null && mainP < opts.alpha;
-  $('side').innerHTML = `<div class="k">${two ? t('t_anova2') : esc(trR(r.omnibus.name, lang))}</div><div class="big">${mainP == null ? '—' : (mainP < 0.001 ? '<0.001' : dec(mainP.toFixed(3)))}</div><div class="tl ${sig ? '' : 'warn'}">p ${sig ? '< α' : '≥ α'} (${opts.alpha})</div><div class="k">n</div><div class="big">${ds.n}</div><div class="tl">${ds.groups.length} ${t('n_groups')}</div><div class="k">${t('posthoc')}</div><div class="tl">${esc(trR(r.posthoc_method, lang) || '—')}</div>`;
+  $('side').innerHTML = `<div class="k">${two ? t('t_anova2') : esc(trR(r.omnibus.name, lang))}</div><div class="big">${mainP == null ? '—' : (mainP < 0.001 ? '<' + dec('0.001') : dec(mainP.toFixed(3)))}</div><div class="tl ${sig ? '' : 'warn'}">p ${sig ? '< α' : '≥ α'} (${dec(opts.alpha)})</div><div class="k">n</div><div class="big">${ds.n}</div><div class="tl">${ds.groups.length} ${t('n_groups')}</div><div class="k">${t('posthoc')}</div><div class="tl">${esc(trR(r.posthoc_method, lang) || '—')}</div>`;
   $('lettersnote').textContent = t('letters_note');
   $('downloads').innerHTML = ['svg', 'png', 'r', 'rmd', 'csv'].map(k => `<button class="pill" data-dl="${k}" type="button">⬇ ${t('dl_' + k)}</button>`).join('');
   document.querySelectorAll('[data-dl]').forEach(b => b.onclick = () => download(b.dataset.dl));
@@ -171,7 +204,7 @@ function renderResults() {
 }
 function rState0() {
   const { j, ds, opts } = S.last;
-  const st = { file: S.file, sheet: S.sheets[S.si].name, info: S.info, layout: S.layout, ds, opts, ylab: S.ylab };
+  const st = { file: S.file, sheet: S.sheets[S.si].name, info: S.info, layout: S.layout, ds, opts, ylab: S.ylab, chart: { type: S.chart, error: S.error, points: S.points } };
   st.methods = rc.methods(j, lang, opts.alpha, x => trR(x, lang), termName); return st;
 }
 
@@ -179,10 +212,11 @@ function rState0() {
 function save(name, data, type) { const a = document.createElement('a'); a.href = URL.createObjectURL(new Blob([data], { type })); a.download = name; document.body.appendChild(a); a.click(); a.remove(); setTimeout(() => URL.revokeObjectURL(a.href), 2000); }
 async function download(kind) {
   const { j } = S.last, st = rState0();
-  if (kind === 'svg') save('whiskers.svg', j.svg, 'image/svg+xml');
+  const svgText = S.curSvg || j.svg;
+  if (kind === 'svg') save(`whiskers-${S.chart}.svg`, svgText, 'image/svg+xml');
   else if (kind === 'png') {
-    const url = URL.createObjectURL(new Blob([j.svg], { type: 'image/svg+xml' })), img = new Image();
-    img.onload = () => { const k = 3, c = document.createElement('canvas'); c.width = img.width * k; c.height = img.height * k; const g = c.getContext('2d'); g.fillStyle = '#fff'; g.fillRect(0, 0, c.width, c.height); g.drawImage(img, 0, 0, c.width, c.height); c.toBlob(b => save('whiskers.png', b, 'image/png')); URL.revokeObjectURL(url); };
+    const url = URL.createObjectURL(new Blob([svgText], { type: 'image/svg+xml' })), img = new Image();
+    img.onload = () => { const k = 3, c = document.createElement('canvas'); c.width = img.width * k; c.height = img.height * k; const g = c.getContext('2d'); g.fillStyle = '#fff'; g.fillRect(0, 0, c.width, c.height); g.drawImage(img, 0, 0, c.width, c.height); c.toBlob(b => save(`whiskers-${S.chart}.png`, b, 'image/png')); URL.revokeObjectURL(url); };
     img.src = url;
   }
   else if (kind === 'r') save('whiskers.R', await (await fetch('r/whiskers.R')).text(), 'text/plain');
@@ -207,6 +241,21 @@ $('usepaste').onclick = () => { showErr(''); try { setSheets([{ name: 'Pasted', 
 $('example').onclick = () => { showErr(''); setSheets([{ name: t('example_name'), data: exampleData() }], null); S.example = true; S.ylab = t('example_y'); renderForm(); $('analyze').scrollIntoView({ behavior: 'smooth' }); };
 $('run').onclick = runAnalysis;
 $('copymethods').onclick = e => copy('methods', e.target); $('copyr').onclick = e => copy('rcode', e.target);
+// tabs and tooltip
+$('charttabs').addEventListener('click', e => { const b = e.target.closest('[data-chart]'); if (b && S.last) { S.chart = b.dataset.chart; renderChartArea(); } });
+const tip = $('tip'); let hot = null;
+function setHot(g) { hot = g; const sv = $('plot').querySelector('svg'); if (sv) sv.querySelectorAll('[data-g]').forEach(n => n.classList.toggle('dim', g != null && n.dataset.g !== g)); }
+function hideTip() { tip.hidden = true; if (hot != null) setHot(null); }
+function showTip(el, e) {
+  const lines = el.dataset.tip.split('\n'); tip.innerHTML = `<b>${esc(lines[0])}</b>` + lines.slice(1).map(l => `<span>${esc(l)}</span>`).join(''); tip.hidden = false;
+  const w = tip.offsetWidth, h = tip.offsetHeight; let x = e.clientX + 16, y = e.clientY + 16;
+  if (x + w > innerWidth - 8) x = e.clientX - w - 16; if (y + h > innerHeight - 8) y = e.clientY - h - 16;
+  tip.style.left = Math.max(8, x) + 'px'; tip.style.top = Math.max(8, y) + 'px';
+  const g = el.dataset.g ?? null; if (g !== hot) setHot(g);
+}
+const plotEl = $('plot');
+['pointermove', 'pointerdown'].forEach(ev => plotEl.addEventListener(ev, e => { const el = e.target.closest && e.target.closest('[data-tip]'); if (el) showTip(el, e); else hideTip(); }));
+plotEl.addEventListener('pointerleave', hideTip);
 window.__whiskers = { S, runAnalysis };
 initFx();
 applyLang(); bootR();
