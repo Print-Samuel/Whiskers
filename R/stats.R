@@ -118,5 +118,5 @@ anova_two_way <- function(data, y, a, b, alpha = 0.05) {
   if (!is.na(out$p[3]) && out$p[3] < alpha) notes <- c(notes, "The interaction is significant: read the effect of each factor within the other, not on its own.")
   cell <- data.frame(y = d$y, g = interaction(d$A, d$B, sep = " | ", drop = TRUE))
   cmp <- compare_groups(cell, "y", "g", alpha = alpha, test = "anova")
-  list(table = out, balanced = balanced, cells = cmp, notes = c(notes, cmp$notes), alpha = alpha)
+  list(table = out, balanced = balanced, cells = cmp, data = cell, notes = c(notes, cmp$notes), alpha = alpha)
 }

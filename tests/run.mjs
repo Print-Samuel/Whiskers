@@ -2,7 +2,7 @@ import { WebR } from 'webr';
 import fs from 'fs';
 const webR = new WebR({ interactive: false });
 await webR.init();
-for (const f of ['cld.R', 'stats.R', 'plots.R']) { await webR.FS.writeFile('/tmp/' + f, new TextEncoder().encode(fs.readFileSync('R/' + f, 'utf8'))); await webR.evalRVoid(`source('/tmp/${f}')`); }
+for (const f of ['cld.R', 'stats.R', 'plots.R', 'json.R', 'api.R']) { await webR.FS.writeFile('/tmp/' + f, new TextEncoder().encode(fs.readFileSync('R/' + f, 'utf8'))); await webR.evalRVoid(`source('/tmp/${f}')`); }
 let pass = 0, fail = 0;
 async function t(name, code) {
   try { const r = await webR.evalRString(`tryCatch({ ${code} }, error = function(e) paste('ERR:', conditionMessage(e)))`); if (r === 'OK') { pass++; console.log('PASS', name); } else { fail++; console.log('FAIL', name, '->', r); } }
@@ -97,5 +97,29 @@ if (!r$balanced && any(grepl('Unbalanced', r$notes))) 'OK' else 'not flagged'`);
 await t('Plot: SVG with every data point drawn (45 data points)', `
 r <- compare_groups(PlantGrowth, 'weight', 'group'); f <- plot_groups(PlantGrowth, 'weight', 'group', r)
 s <- paste(readLines(f, warn = FALSE), collapse = '\\n'); if (file.size(f) > 5000 && grepl('<svg', s)) 'OK' else 'no svg'`);
+// 6. page API and JSON
+await t('JSON writer: nested lists, named vectors, NA, quotes/newlines/unicode, data frames round-trip through JSON.parse', `
+bs <- intToUtf8(92)
+x <- list(a = 1.5, b = c(1, NA, 3), s = paste0('he said "hi"', intToUtf8(10), intToUtf8(9), 'x', bs, 'y ñ'), named = c(x = 'a', y = 'b'), df = data.frame(p = c(0.001, 1e-10), n = c('u', NA), stringsAsFactors = FALSE), t = TRUE, nul = NULL, one = list(5))
+writeLines(wh_json(x), '/tmp/j.json'); 'OK'`);
+{
+  const j = JSON.parse(await webR.evalRString(`paste(readLines('/tmp/j.json', warn = FALSE), collapse = '')`));
+  const ok = j.a === 1.5 && j.b[1] === null && j.s === 'he said "hi"\n\tx\\y ñ' && j.named.y === 'b' && j.df[1].p === 1e-10 && j.df[1].n === null && j.t === true && Array.isArray(j.one);
+  if (ok) { pass++; console.log('PASS JSON parsed by JSON.parse is identical'); } else { fail++; console.log('FAIL JSON parsed', JSON.stringify(j)); }
+}
+{
+  const j = JSON.parse(await webR.evalRString(`wh_run(rep(c('ctrl','trt1','trt2'), each = 10), PlantGrowth$weight, NULL, 0.05, 'auto', 'Dry weight (g)', 'Group')`));
+  const ok = j.kind === 'one' && j.res.omnibus.name === 'One-way ANOVA' && j.res.letters.trt2 === 'a' && j.svg.startsWith('<?xml') && (j.svg.match(/<use/g) || []).length > 20 && /R version/.test(j.r_version) && j.res.describe.length === 3;
+  if (ok) { pass++; console.log('PASS wh_run one-factor returns results + SVG'); } else { fail++; console.log('FAIL wh_run', JSON.stringify(j).slice(0, 300)); }
+}
+{
+  const j = JSON.parse(await webR.evalRString(`wh_run(as.character(ToothGrowth$supp), ToothGrowth$len, as.character(ToothGrowth$dose), 0.05, 'auto', 'len', 'x')`));
+  const ok = j.kind === 'two' && j.anova.length === 4 && Math.abs(j.anova[0].F - 15.572) < 5e-4 && Object.keys(j.cells.letters).length === 6 && j.svg.includes('<svg');
+  if (ok) { pass++; console.log('PASS wh_run two-factor returns ANOVA table, 6 cell letters + SVG'); } else { fail++; console.log('FAIL wh_run two', JSON.stringify(j).slice(0, 300)); }
+}
+{
+  const r = await webR.evalRString(`tryCatch(wh_run(c('a','a','b'), c(1,2,3), NULL), error = function(e) paste('ERR', conditionMessage(e)))`);
+  if (/^ERR .*at least 2/.test(r)) { pass++; console.log('PASS wh_run propagates a readable error'); } else { fail++; console.log('FAIL wh_run err', r); }
+}
 console.log(`\n${pass} passed, ${fail} failed`);
 await webR.close(); process.exit(fail ? 1 : 0);
