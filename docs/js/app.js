@@ -1,4 +1,4 @@
-import { T } from './i18n.js';
+import { T, trR } from './i18n.js';
 import { parseDelimited, analyzeTable, guessHeaderRow, suggestLayout, buildDataset } from './import.js';
 import * as engine from './engine.js';
 import * as rc from './rcode.js';
@@ -8,17 +8,19 @@ const esc = s => String(s ?? '').replace(/[&<>"]/g, c => ({ '&': '&amp;', '<': '
 let lang = (localStorage.getItem('wh_lang') || (navigator.language || 'en').slice(0, 2)) === 'es' ? 'es' : 'en';
 try { lang = localStorage.getItem('wh_lang') || lang; } catch {}
 const t = k => T[lang][k] ?? k;
-const S = { sheets: [], si: 0, header: 0, layout: null, info: null, file: null, alpha: 0.05, test: 'auto', ylab: 'Value', last: null };
+const dec = x => lang === 'es' ? String(x).replace('.', ',') : String(x);
+const S = { sheets: [], si: 0, example: false, header: 0, layout: null, info: null, file: null, alpha: 0.05, test: 'auto', ylab: 'Value', last: null };
 let rState = 'loading';
 
 function applyLang() {
-  document.documentElement.lang = lang;
+  document.documentElement.lang = lang; rc.setDec(lang === 'es' ? ',' : '.'); document.title = t('title'); $('metadesc').setAttribute('content', t('desc'));
+  if (S.example) { S.sheets = [{ name: t('example_name'), data: exampleData() }]; S.ylab = t('example_y'); S.header = 0; S.info = analyzeTable(S.sheets[0].data, 0); S.layout = suggestLayout(S.info); }
   document.querySelectorAll('[data-i]').forEach(e => e.textContent = t(e.dataset.i));
   $('lang').textContent = t('lang'); $('paste').placeholder = t('paste_ph');
   $('copymethods').textContent = t('copy'); $('copyr').textContent = t('copy');
   setR(rState);
   if (S.info) { renderForm(); renderPreview(); }
-  if (S.last) renderResults();
+  if (S.last && S.example) runAnalysis(); else if (S.last) renderResults();
 }
 function setR(state, msg) {
   rState = state; const el = $('rstatus');
@@ -33,6 +35,7 @@ function bootR() {
 // ---------- loading ----------
 function showErr(msg) { const e = $('err'); e.hidden = !msg; e.textContent = msg || ''; }
 function setSheets(sheets, file) {
+  if (file !== undefined) S.example = false;
   S.sheets = sheets.filter(s => s.data && s.data.length); S.file = file; S.si = 0;
   if (!S.sheets.length) throw new Error('empty');
   chooseSheet(0);
@@ -44,6 +47,7 @@ function chooseSheet(i) {
 function reanalyze(resetLayout) {
   S.info = analyzeTable(S.sheets[S.si].data, S.header);
   if (resetLayout || !S.layout) S.layout = suggestLayout(S.info);
+  if (!S.example) S.ylab = (S.layout.mode === 'long' && S.info.names[S.layout.value]) || t('y_default');
   $('config').hidden = false; $('results').hidden = true; S.last = null;
   renderForm(); renderPreview();
 }
@@ -60,10 +64,11 @@ async function loadFile(f) {
     $('config').scrollIntoView({ behavior: 'smooth' });
   } catch (e) { showErr(t('err_load') + (e.message || e)); }
 }
-const EXAMPLE = (() => {
+const exampleData = () => { const r = EXAMPLE_ROWS; return [[t('example_g'), t('example_y')], ...r]; };
+const EXAMPLE_ROWS = (() => {
   const mk = (m, s, n, seed) => { let x = seed; const r = () => (x = (x * 16807) % 2147483647) / 2147483647; return Array.from({ length: n }, () => +(m + s * ((r() + r() + r() + r() - 2) * 1.73)).toFixed(1)); };
   const wt = mk(42, 4, 10, 11), a = mk(35, 4, 10, 23), b = mk(48, 5, 10, 37);
-  return [['Genotype', 'Root length (mm)'], ...wt.map(v => ['WT', v]), ...a.map(v => ['mutA', v]), ...b.map(v => ['mutB', v])];
+  return [...wt.map(v => ['WT', v]), ...a.map(v => ['mutA', v]), ...b.map(v => ['mutB', v])];
 })();
 
 // ---------- form ----------
@@ -90,7 +95,7 @@ function renderForm() {
   on('f_header', e => { S.header = +e.target.value; reanalyze(true); });
   on('f_mode', e => { S.layout = e.target.value === 'wide' ? { mode: 'wide', cols: info.cols.filter(c => c.kind === 'number').map(c => c.index) } : (({ mode, ...r }) => ({ mode: 'long', group: (info.cols.find(c => c.kind === 'text') || info.cols[0]).index, value: (info.cols.find(c => c.kind === 'number') || info.cols[1] || info.cols[0]).index, factor2: null }))(L); renderForm(); renderPreview(); });
   on('f_group', e => { L.group = +e.target.value; renderPreview(); });
-  on('f_value', e => { L.value = +e.target.value; renderPreview(); });
+  on('f_value', e => { L.value = +e.target.value; S.ylab = S.info.names[L.value]; $('f_ylab').value = S.ylab; renderPreview(); });
   on('f_f2', e => { L.factor2 = e.target.value === '' ? null : +e.target.value; renderPreview(); });
   document.querySelectorAll('.f_col').forEach(c => c.onchange = () => { L.cols = [...document.querySelectorAll('.f_col:checked')].map(x => +x.value); renderPreview(); });
   on('f_alpha', e => S.alpha = +e.target.value); on('f_test', e => S.test = e.target.value);
@@ -115,16 +120,20 @@ async function runAnalysis() {
   if (S.layout.mode === 'long' && S.layout.factor2 != null && S.layout.factor2 === S.layout.group) return showErr(t('err_same'));
   const btn = $('run'); btn.disabled = true; btn.textContent = t('running');
   try {
-    const opts = { alpha: S.alpha, test: S.test, ylab: S.ylab, xlab: ds.factor2 ? 'Group × factor' : (S.info.names[S.layout.group] ?? 'Group') };
+    const opts = { alpha: S.alpha, test: S.test, ylab: S.ylab, xlab: ds.factor2 ? t('x_two') : (S.layout.mode === 'long' ? S.info.names[S.layout.group] : t('g')) };
     const j = await engine.run(ds, opts);
     S.last = { j, ds, opts }; renderResults(); $('results').scrollIntoView({ behavior: 'smooth' });
-  } catch (e) { showErr(t('err_run') + errText(e)); }
+  } catch (e) { showErr(t('err_run') + trR(errText(e), lang)); }
   btn.disabled = false; btn.textContent = t('run');
 }
 const arr = x => x == null ? [] : [].concat(x);
-const P = rc.fp, X = rc.fx;
-function pTxt(p) { return p == null ? '—' : p < 0.001 ? '< 0.001' : p.toFixed(3); }
+const X = x => rc.fx(x);
+function pTxt(p) { return p == null ? '—' : p < 0.001 ? '< 0.001' : dec(p.toFixed(3)); }
 function tbl(cols, rows) { return `<div class="tablewrap"><table><thead><tr>${cols.map(c => `<th class="${c.n ? 'n' : ''}">${esc(c.h)}</th>`).join('')}</tr></thead><tbody>${rows.map(r => `<tr>${cols.map(c => `<td class="${c.n ? 'n' : ''}">${esc(c.f(r))}</td>`).join('')}</tr>`).join('')}</tbody></table></div>`; }
+function termName(term) {
+  const g = S.info.names[S.layout.group], f = S.layout.factor2 != null ? S.info.names[S.layout.factor2] : 'f';
+  return term === 'Residuals' ? t('residuals') : term === 'g' ? g : term === 'f' ? f : term === 'g:f' ? g + ' × ' + f : term;
+}
 function renderResults() {
   const { j, ds, opts } = S.last; const two = j.kind === 'two', r = two ? j.cells : j.res, asm = r.assumptions;
   $('results').hidden = false;
@@ -132,29 +141,29 @@ function renderResults() {
   $('fourchecks').innerHTML =
     chk(asm.normal, t('c1_h'), 'p = ' + pTxt(asm.shapiro_p), 'Shapiro–Wilk') +
     chk(asm.equal_var, t('c2_h'), 'p = ' + pTxt(asm.levene_p), 'Brown–Forsythe') +
-    `<div class="c"><small>${t('chosen')}</small><b style="font-size:20px">${esc(r.omnibus.name)}</b><span class="note">${t('p')} = ${pTxt(r.omnibus.p)}</span></div>` +
-    `<div class="c"><small>${t('posthoc')}</small><b style="font-size:20px">${esc(r.posthoc_method || '—')}</b><span class="note">α = ${opts.alpha}</span></div>`;
+    `<div class="c"><small>${t('chosen')}</small><b style="font-size:20px">${esc(trR(r.omnibus.name, lang))}</b><span class="note">${t('p')} = ${pTxt(r.omnibus.p)}</span></div>` +
+    `<div class="c"><small>${t('posthoc')}</small><b style="font-size:20px">${esc(trR(r.posthoc_method, lang) || '—')}</b><span class="note">α = ${opts.alpha}</span></div>`;
   $('plot').innerHTML = j.svg.replace(/^<\?xml[^>]*\?>\s*/, '');
   const mainP = two ? (j.anova.find(x => x.term !== 'Residuals' && x.p != null) || {}).p : r.omnibus.p;
   const sig = mainP != null && mainP < opts.alpha;
-  $('side').innerHTML = `<div class="k">${two ? t('t_anova2') : esc(r.omnibus.name)}</div><div class="big">${mainP == null ? '—' : (mainP < 0.001 ? '<0.001' : mainP.toFixed(3))}</div><div class="tl ${sig ? '' : 'warn'}">p ${sig ? '< α' : '≥ α'} (${opts.alpha})</div><div class="k">n</div><div class="big">${ds.n}</div><div class="tl">${ds.groups.length} ${t('n_groups')}</div><div class="k">${t('posthoc')}</div><div class="tl">${esc(r.posthoc_method || '—')}</div>`;
+  $('side').innerHTML = `<div class="k">${two ? t('t_anova2') : esc(trR(r.omnibus.name, lang))}</div><div class="big">${mainP == null ? '—' : (mainP < 0.001 ? '<0.001' : dec(mainP.toFixed(3)))}</div><div class="tl ${sig ? '' : 'warn'}">p ${sig ? '< α' : '≥ α'} (${opts.alpha})</div><div class="k">n</div><div class="big">${ds.n}</div><div class="tl">${ds.groups.length} ${t('n_groups')}</div><div class="k">${t('posthoc')}</div><div class="tl">${esc(trR(r.posthoc_method, lang) || '—')}</div>`;
   $('lettersnote').textContent = t('letters_note');
   $('downloads').innerHTML = ['svg', 'png', 'r', 'rmd', 'csv'].map(k => `<button class="pill" data-dl="${k}" type="button">⬇ ${t('dl_' + k)}</button>`).join('');
   document.querySelectorAll('[data-dl]').forEach(b => b.onclick = () => download(b.dataset.dl));
   let h = '';
-  if (two) h += `<h3>${t('t_anova2')}</h3>` + tbl([{ h: t('term'), f: x => x.term }, { h: t('df'), n: 1, f: x => X(x.df) }, { h: t('ss'), n: 1, f: x => X(x.ss) }, { h: t('ms'), n: 1, f: x => X(x.ms) }, { h: t('F'), n: 1, f: x => X(x.F) }, { h: t('p'), n: 1, f: x => pTxt(x.p) }], j.anova);
+  if (two) h += `<h3>${t('t_anova2')}</h3>` + tbl([{ h: t('term'), f: x => termName(x.term) }, { h: t('df'), n: 1, f: x => String(x.df) }, { h: t('ss'), n: 1, f: x => X(x.ss) }, { h: t('ms'), n: 1, f: x => X(x.ms) }, { h: t('F'), n: 1, f: x => X(x.F) }, { h: t('p'), n: 1, f: x => pTxt(x.p) }], j.anova);
   const letters = r.letters || {};
   h += `<h3>${t('t_desc')}</h3>` + tbl([{ h: t('g'), f: x => x.group + ' ' + (letters[x.group] ? '(' + letters[x.group] + ')' : '') }, { h: t('n'), n: 1, f: x => x.n }, { h: t('mean'), n: 1, f: x => X(x.mean) }, { h: t('sd'), n: 1, f: x => X(x.sd) }, { h: t('sem'), n: 1, f: x => X(x.sem) }, { h: t('ci'), n: 1, f: x => `${X(x.ci95_low)}–${X(x.ci95_high)}` }, { h: t('median'), n: 1, f: x => X(x.median) }], arr(r.describe));
   const pairs = arr(r.pairs); if (pairs.length) h += `<h3>${t('t_pairs')}</h3>` + tbl([{ h: t('a'), f: x => x.a }, { h: t('b'), f: x => x.b }, { h: t('diff'), n: 1, f: x => X(x.diff) }, { h: t('padj'), n: 1, f: x => pTxt(x.p_adj) }], pairs);
   $('tables').innerHTML = h;
-  const notes = arr(j.notes); $('notes').innerHTML = notes.length ? `<div class="alert warn"><b>${t('notes_h')}</b><ul>${notes.map(n => `<li>${esc(n)}</li>`).join('')}</ul></div>` : '';
+  const notes = arr(j.notes); $('notes').innerHTML = notes.length ? `<div class="alert warn"><b>${t('notes_h')}</b><ul>${notes.map(n => `<li>${esc(trR(n, lang))}</li>`).join('')}</ul></div>` : '';
   const st = rState0();
-  $('methods').textContent = st.methods; $('rcode').textContent = rc.script(st);
+  $('methods').textContent = st.methods; $('rcode').textContent = rc.script(st, lang);
 }
 function rState0() {
   const { j, ds, opts } = S.last;
   const st = { file: S.file, sheet: S.sheets[S.si].name, info: S.info, layout: S.layout, ds, opts, ylab: S.ylab };
-  st.methods = rc.methods(j, lang, opts.alpha); return st;
+  st.methods = rc.methods(j, lang, opts.alpha, x => trR(x, lang), termName); return st;
 }
 
 // ---------- downloads ----------
@@ -168,11 +177,11 @@ async function download(kind) {
     img.src = url;
   }
   else if (kind === 'r') save('whiskers.R', await (await fetch('r/whiskers.R')).text(), 'text/plain');
-  else if (kind === 'rmd') save('whiskers-analysis.Rmd', rc.rmd(st), 'text/plain');
+  else if (kind === 'rmd') save('whiskers-analysis.Rmd', rc.rmd(st, lang), 'text/plain');
   else if (kind === 'csv') {
     const r = j.kind === 'two' ? j.cells : j.res, L = r.letters || {};
-    const rows = [['group', 'n', 'mean', 'sd', 'sem', 'ci95_low', 'ci95_high', 'median', 'letter'], ...arr(r.describe).map(x => [x.group, x.n, x.mean, x.sd, x.sem, x.ci95_low, x.ci95_high, x.median, L[x.group] || ''])];
-    rows.push([]); rows.push(['A', 'B', 'diff', 'p_adj']); arr(r.pairs).forEach(p => rows.push([p.a, p.b, p.diff, p.p_adj]));
+    const rows = [[t('csv_group'), 'n', t('mean'), t('sd'), t('sem'), 'ci95_low', 'ci95_high', t('median'), t('csv_letter')], ...arr(r.describe).map(x => [x.group, x.n, x.mean, x.sd, x.sem, x.ci95_low, x.ci95_high, x.median, L[x.group] || ''])];
+    rows.push([]); rows.push([t('a'), t('b'), t('diff'), t('padj')]); arr(r.pairs).forEach(p => rows.push([p.a, p.b, p.diff, p.p_adj]));
     save('whiskers-tables.csv', '﻿' + rows.map(r => r.map(v => /[",\n]/.test(String(v ?? '')) ? '"' + String(v).replace(/"/g, '""') + '"' : (v ?? '')).join(',')).join('\n'), 'text/csv');
   }
 }
@@ -186,7 +195,7 @@ const drop = $('drop');
 ['dragleave', 'drop'].forEach(ev => drop.addEventListener(ev, e => { e.preventDefault(); drop.classList.remove('over'); }));
 drop.addEventListener('drop', e => { const f = e.dataTransfer.files[0]; if (f) loadFile(f); });
 $('usepaste').onclick = () => { showErr(''); try { setSheets([{ name: 'Pasted', data: parseDelimited($('paste').value) }], null); } catch (e) { showErr(t('err_load') + (e.message || e)); } };
-$('example').onclick = () => { showErr(''); S.ylab = EXAMPLE[0][1]; setSheets([{ name: t('example_name'), data: EXAMPLE }], null); $('analyze').scrollIntoView({ behavior: 'smooth' }); };
+$('example').onclick = () => { showErr(''); setSheets([{ name: t('example_name'), data: exampleData() }], null); S.example = true; S.ylab = t('example_y'); renderForm(); $('analyze').scrollIntoView({ behavior: 'smooth' }); };
 $('run').onclick = runAnalysis;
 $('copymethods').onclick = e => copy('methods', e.target); $('copyr').onclick = e => copy('rcode', e.target);
 window.__whiskers = { S, runAnalysis };

@@ -35,3 +35,11 @@ Publish with GitHub Pages: Settings → Pages → branch `main`, folder `/docs`.
 
 - `npm test` — import module + 26 R tests in WebR (statistics checked against base R, published examples and FWER simulations).
 - `npm run test:e2e` — 16 browser tests in Chromium (needs `pip install playwright`): xlsx with title rows and two sheets, decimal-comma CSV, pasted cells, two-way ANOVA, downloads, EN/ES switch, errors.
+
+## Licence
+
+[PolyForm Noncommercial 1.0.0](LICENSE): free to use, copy and modify for any non-commercial purpose (research, teaching, study, personal projects; non-profit and public research institutions included). Commercial use needs the author's permission: open an issue or contact Samuel Ubiedo Cerqueira through his GitHub profile.
+
+## Browsers
+
+Tested in Chromium, Firefox 161 and WebKit (the engine of Safari; WebKitGTK 2.52). `python3 tests/cross_browser.py firefox|webkit` repeats the smoke test (needs `pip install selenium`, geckodriver / WebKitWebDriver).

@@ -5,12 +5,13 @@
   "description": "Statistics for plant research, powered by R in your browser.",
   "type": "module",
   "scripts": {
-    "test": "node tests/import.test.mjs && node tests/run.mjs",
+    "test": "node tests/import.test.mjs && node tests/i18n.test.mjs && node tests/run.mjs",
     "build": "node scripts/build.mjs",
     "test:e2e": "python3 tests/e2e.py"
   },
   "dependencies": {
     "read-excel-file": "^9.3.24",
     "webr": "0.6.1"
-  }
+  },
+  "license": "SEE LICENSE IN LICENSE"
 }

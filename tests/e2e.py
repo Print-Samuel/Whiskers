@@ -34,6 +34,22 @@ try:
         # language switch keeps results
         pg.click('#lang'); check('ES switch re-renders results', 'Cuatro' in pg.inner_text('body') and 'normalidad' in pg.inner_text('#fourchecks').lower())
         pg.click('#lang')
+        # full Spanish pass: nothing English left on screen, decimal commas, localized downloads
+        pg.click('#example'); pg.wait_for_selector('#config:not([hidden])'); pg.click('#run'); pg.wait_for_selector('#results:not([hidden])', timeout=60000)
+        pg.click('#lang')
+        pg.wait_for_function("document.querySelector('#tables') && document.querySelector('#tables').innerText.toLowerCase().includes('estadística descriptiva')", timeout=60000)
+        body = pg.inner_text('body')
+        english = ['Normality', 'Equal variances', 'Passed', 'One-way', 'Tukey HSD (Tukey', 'Descriptive', 'Pairwise', 'Download', 'Choose columns', 'Header row', 'Run analysis', 'Methods text', 'Root length', 'Genotype', 'Groups sharing', 'Try an example', 'observations)', 'R version']
+        left = [w for w in english if w in body]
+        check('ES: no English left on screen', not left, left)
+        check('ES: decimal comma in tables', ',' in pg.inner_text('#tables'), pg.inner_text('#tables')[:200])
+        check('ES: document title and html lang', pg.title().startswith('Whiskers — compara') and pg.get_attribute('html', 'lang') == 'es', pg.title())
+        check('ES: example data relabelled', 'genotipo' in pg.inner_text('#preview').lower() and 'raíz' in pg.inner_text('#preview').lower())
+        check('ES: R test names translated', 'ANOVA de un factor' in pg.inner_text('#fourchecks'), pg.inner_text('#fourchecks'))
+        with pg.expect_download() as d: pg.click('[data-dl=rmd]')
+        rmd = open(d.value.path()).read(); check('ES: Rmd headings in Spanish', '## Datos' in rmd and '## Métodos' in rmd and 'Análisis con Whiskers' in rmd)
+        pg.click('#lang'); pg.wait_for_function("document.querySelector('#tables').innerText.toLowerCase().includes('descriptive statistics')", timeout=60000)
+        check('EN: back to English incl. example data', 'genotype' in pg.inner_text('#preview').lower() and 'Passed' in pg.inner_text('#fourchecks'))
         # long xlsx with second factor -> two-way
         pg.set_input_files('#file', fx + '/long.xlsx'); pg.wait_for_selector('#config:not([hidden])')
         pg.select_option('#f_f2', label='Tratamiento'); pg.select_option('#f_value', label='Altura (cm)')
