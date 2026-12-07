@@ -24,6 +24,7 @@ function applyLang() {
   document.documentElement.lang = lang; rc.setDec(lang !== 'en' ? ',' : '.'); document.title = t('title'); $('metadesc').setAttribute('content', t('desc'));
   if (S.example) { S.sheets = [{ name: t('example_name'), data: exampleData() }]; S.ylab = t('example_y'); S.header = 0; S.info = analyzeTable(S.sheets[0].data, 0); S.layout = suggestLayout(S.info); }
   document.querySelectorAll('[data-i]').forEach(e => e.textContent = t(e.dataset.i));
+  document.querySelectorAll('.pill.star').forEach(a => { a.title = t('star'); a.setAttribute('aria-label', t('star')); });
   $('lang').textContent = t('lang'); $('paste').placeholder = t('paste_ph'); $('paste').setAttribute('aria-label', t('paste_ph'));
   $('copymethods').textContent = t('copy'); $('copyr').textContent = t('copy');
   setR(rState);
@@ -521,7 +522,7 @@ function colorKeysNow() { const { j } = S.last, m = chartModel(); return j.kind 
 function colorSection() {
   const { j } = S.last; if (S.chart === 'heatmap' || S.chart === 'r' || (j.kind === 'two' && S.chart !== 'facet')) return '';
   const pal = PALS[S.style.palette] || PALS.whiskers, keys = colorKeysNow(), st = S.style.colors || {};
-  const cur = (k, i) => { const c = st[k] || (['box', 'violin', 'bar', 'interval'].includes(S.chart) && j.kind !== 'cat' ? S.style.ptColor : pal[i % pal.length]); return /^#[0-9a-f]{6}$/i.test(c) ? c : '#e8112d'; };
+  const cur = (k, i) => { const c = st[k] || (['box', 'violin', 'bar', 'interval'].includes(S.chart) && j.kind !== 'cat' ? S.style.ptColor : pal[i % pal.length]); return /^#[0-9a-f]{6}$/i.test(c) ? c : '#1d4ed8'; };
   return `<section class="es"><p class="esh">${t('ed_gcolors')}</p><div class="gcols">${keys.map((k, i) => `<label class="gc" title="${esc(k)}"><input type="color" class="gcol" data-k="${esc(k)}" value="${cur(k, i)}" aria-label="${esc(t('ed_gcolors') + ': ' + k)}"><span>${esc(k)}</span></label>`).join('')}</div><button type="button" class="pill small" id="e_gcreset">${t('ed_gcreset')}</button></section>`;
 }
 // undo / redo of the chart editor: snapshots of the whole style object

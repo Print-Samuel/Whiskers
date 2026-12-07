@@ -732,7 +732,7 @@ draw_groups <- function(data, y, group, res = NULL, ylab = y, xlab = group, orde
   set.seed(seed)
   j <- as.integer(d$g) + (if (is.null(id)) runif(nrow(d), -0.16, 0.16) else 0)
   if (!is.null(id)) for (s in unique(d$id)) { i <- which(d$id == s); i <- i[order(as.integer(d$g[i]))]; if (length(i) > 1) lines(j[i], d$y[i], col = "#bbbbbb", lwd = 1) }
-  points(j, d$y, pch = 21, bg = "#e8112d", col = "white", cex = 1.1, lwd = 0.6)
+  points(j, d$y, pch = 21, bg = "#1d4ed8", col = "white", cex = 1.1, lwd = 0.6)
   points(seq_along(lv), tapply(d$y, d$g, mean)[lv], pch = 23, bg = "white", col = "#222222", cex = 1.2, lwd = 1.2)
   if (!is.null(res)) text(seq_along(lv), tapply(d$y, d$g, max)[lv] + 0.05 * rng, res$letters[lv], font = 2, cex = 1.1)
   invisible(lv)
@@ -747,7 +747,7 @@ draw_chart <- function(data, y, group, type = "box", res = NULL, ylab = y, xlab 
   d <- d[!is.na(d$y) & !is.na(d$g), ]
   lv <- if (!is.null(order)) order else if (!is.null(res)) res$order else levels(d$g)
   d$g <- factor(d$g, levels = lv); k <- length(lv)
-  cols <- rep(c("#e8112d", "#0a0a0a", "#f59e0b", "#2563eb", "#16a34a", "#7c3aed", "#0891b2", "#db2777", "#65a30d", "#ea580c"), length.out = k)
+  cols <- rep(c("#1d4ed8", "#0a0a0a", "#f59e0b", "#dc2626", "#16a34a", "#7c3aed", "#0891b2", "#db2777", "#65a30d", "#ea580c"), length.out = k)
   op <- par(mar = c(4.2, 4.4, 1, 1), las = 1, bty = "l", family = "sans"); on.exit(par(op))
   letters_at <- function(top, rng) if (!is.null(res)) text(seq_along(lv), top + 0.05 * rng, res$letters[lv], font = 2, cex = 1.1)
   set.seed(seed); jit <- function() as.integer(d$g) + runif(nrow(d), -0.16, 0.16)
@@ -759,7 +759,7 @@ draw_chart <- function(data, y, group, type = "box", res = NULL, ylab = y, xlab 
     plot(NA, xlim = c(0.4, k + 0.6), ylim = ylim, xaxt = "n", xlab = xlab, ylab = ylab)
     axis(1, at = seq_len(k), labels = lv, las = if (k > 6) 2 else 1)
     if (type == "bar") rect(seq_len(k) - 0.32, 0, seq_len(k) + 0.32, m, col = "#f2f2f2", border = "#222222")
-    if (points) points(jit(), d$y, pch = 21, bg = "#e8112d", col = "white", cex = 1.1, lwd = 0.6)
+    if (points) points(jit(), d$y, pch = 21, bg = "#1d4ed8", col = "white", cex = 1.1, lwd = 0.6)
     arrows(seq_len(k), m - e, seq_len(k), m + e, angle = 90, code = 3, length = 0.06, lwd = 1.6)
     if (type == "interval") points(seq_len(k), m, pch = 23, bg = "white", col = "#222222", cex = 1.4, lwd = 1.4)
     letters_at(max(m + e, if (points) d$y else -Inf), rng)
@@ -770,7 +770,7 @@ draw_chart <- function(data, y, group, type = "box", res = NULL, ylab = y, xlab 
     axis(1, at = seq_len(k), labels = lv, las = if (k > 6) 2 else 1)
     for (i in seq_len(k)) { z <- dens[[i]]; if (is.null(z)) next; w <- 0.42 * z$y / mx; keep <- z$x >= min(d$y[d$g == lv[i]]) - 0.1 * rng & z$x <= max(d$y[d$g == lv[i]]) + 0.1 * rng
       polygon(c(i - w[keep], rev(i + w[keep])), c(z$x[keep], rev(z$x[keep])), col = "#f2f2f2", border = "#222222") }
-    if (points) points(jit(), d$y, pch = 21, bg = "#e8112d", col = "white", cex = 1.1, lwd = 0.6)
+    if (points) points(jit(), d$y, pch = 21, bg = "#1d4ed8", col = "white", cex = 1.1, lwd = 0.6)
     points(seq_len(k), tapply(d$y, d$g, median)[lv], pch = 23, bg = "white", col = "#222222", cex = 1.2, lwd = 1.2)
     letters_at(max(d$y), rng)
   } else if (type == "density") {
@@ -804,7 +804,7 @@ draw_cat <- function(res, xlab = "Group", ylab = "Proportion") {
   t <- res$table; lv <- res$groups; oc <- res$outcomes
   m <- sapply(lv, function(g) sapply(oc, function(o) t$prop[t$group == g & t$outcome == o]))
   m <- matrix(m, nrow = length(oc), dimnames = list(oc, lv))
-  cols <- rep(c("#e8112d", "#0a0a0a", "#f59e0b", "#2563eb", "#16a34a", "#7c3aed", "#0891b2", "#db2777"), length.out = length(oc))
+  cols <- rep(c("#1d4ed8", "#0a0a0a", "#f59e0b", "#dc2626", "#16a34a", "#7c3aed", "#0891b2", "#db2777"), length.out = length(oc))
   op <- par(mar = c(4.2, 4.4, 1, 6.5), las = 1, bty = "l", family = "sans", xpd = NA); on.exit(par(op))
   bp <- barplot(m, col = cols, border = "white", ylim = c(0, 1.08), xlab = xlab, ylab = ylab, names.arg = lv)
   text(bp, 1.04, res$letters[lv], font = 2, cex = 1.1)

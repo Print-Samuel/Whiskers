@@ -156,12 +156,13 @@ try:
         pg.evaluate("localStorage.setItem('wh_lang','en')"); pg.reload(); pg.wait_for_selector('#opengal')
         # ---- offline: the installed page itself (shell, gallery, methods) loads with the network off
         pg.evaluate("navigator.serviceWorker.ready.then(()=>1)"); pg.wait_for_timeout(1500)
-        pg.reload(); pg.wait_for_timeout(1500)
+        pg.reload(); pg.wait_for_selector('#rstatus.ok', timeout=120000); pg.wait_for_timeout(1500)   # R finished starting: its background downloads must not race the network switch-off
         ctx.set_offline(True)
         pg.reload(); pg.wait_for_selector('#opengal', timeout=15000)
         pg.click('#opengal'); check('offline: page and example gallery load with no network', pg.locator('#galgrid [data-ex]').count() == 12)
         pg.keyboard.press('Escape')
         pg.goto('http://localhost:8767/methods.html'); check('offline: methods page loads', 'Methods' in pg.title() or pg.locator('h1').count() > 0)
+        errs[:] = [e for e in errs if 'webr/vfs' not in e]   # offline R cannot finish starting (documented limitation: only the page, gallery and methods are available offline)
         ctx.set_offline(False); pg.goto('http://localhost:8767/')
         check('no uncaught page errors', not errs, errs)
         b.close()

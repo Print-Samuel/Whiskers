@@ -8,15 +8,16 @@
 <link rel="icon" href="logo.svg">
 <link rel="manifest" href="manifest.webmanifest">
 <link rel="apple-touch-icon" href="icon-192.png">
-<meta name="theme-color" content="#0a0a0a">
+<meta name="theme-color" content="#1d4ed8">
 <link rel="stylesheet" href="css/style.css">
 </head>
 <body>
 <div id="progress" aria-hidden="true"></div>
 <header class="nav">
-  <a class="brand" href="#top"><img src="logo.svg" alt="" width="28" height="28"><span>Whiskers</span></a>
+  <a class="brand" href="#top"><img src="logo.svg" alt="" width="38" height="38"><span>Whiskers</span></a>
   <nav>
     <a href="#analyze" data-i="nav_analyze"></a><a href="#power" data-i="nav_power"></a><a href="#guide" data-i="nav_guide"></a><a href="methods.html" data-i="nav_methods"></a><a href="#about" data-i="nav_about"></a>
+    <a class="pill small star" id="starnav" href="https://github.com/Print-Samuel/Whiskers" target="_blank" rel="noopener"><svg viewBox="0 0 16 16" width="15" height="15" aria-hidden="true"><path fill="currentColor" d="M8 .6l2.2 4.7 5.1.6-3.8 3.5 1 5.1L8 11.9 3.5 14.5l1-5.1L.7 5.9l5.1-.6z"/></svg><span data-i="star"></span></a>
     <button id="lang" class="pill small" type="button"></button>
   </nav>
 </header>
@@ -25,7 +26,8 @@
   <div class="blob b1"></div><div class="blob b2"></div><div class="blob b3"></div>
   <div class="herogrid">
     <div>
-      <h1><span class="line" data-i="hero_a"></span><br><span class="line red grad" data-i="hero_b"></span></h1>
+      <img class="herologo" src="logo.svg" alt="Whiskers" width="84" height="84">
+      <h1><span class="line" data-i="hero_a"></span><span class="line accent grad" data-i="hero_b"></span></h1>
       <p class="sub" data-i="hero_sub"></p>
       <div class="row">
         <a class="pill primary" href="#analyze" data-i="cta_start"></a>
@@ -144,7 +146,7 @@
   <h2 data-i="about_h"></h2><p data-i="about_p"></p>
 </section>
 </main>
-<footer><span data-i="foot"></span> · <a href="methods.html" data-i="nav_methods"></a> · <a href="https://github.com/Print-Samuel/whiskers">GitHub</a> · <a href="https://polyformproject.org/licenses/noncommercial/1.0.0">PolyForm Noncommercial 1.0.0</a></footer>
+<footer><a class="flogo" href="#top" aria-label="Whiskers"><img src="logo.svg" alt="" width="40" height="40"></a><div><span data-i="foot"></span> · <a href="methods.html" data-i="nav_methods"></a> · <a href="https://github.com/Print-Samuel/Whiskers" target="_blank" rel="noopener">GitHub</a> · <a href="https://polyformproject.org/licenses/noncommercial/1.0.0">PolyForm Noncommercial 1.0.0</a></div><a class="pill small star" href="https://github.com/Print-Samuel/Whiskers" target="_blank" rel="noopener"><svg viewBox="0 0 16 16" width="15" height="15" aria-hidden="true"><path fill="currentColor" d="M8 .6l2.2 4.7 5.1.6-3.8 3.5 1 5.1L8 11.9 3.5 14.5l1-5.1L.7 5.9l5.1-.6z"/></svg><span data-i="star"></span></a><div class="copy" data-i="copyright"></div></footer>
 <div id="tip" class="tip" role="tooltip" hidden></div>
 <script src="read-excel-file.min.js"></script>
 <script type="module" src="js/app.js"></script>

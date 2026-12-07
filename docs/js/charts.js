@@ -1,12 +1,12 @@
 // Interactive charts, drawn as plain SVG. Every mark carries data-tip (what you are looking at) and data-g (its group).
 // Presentation attributes are inline so a downloaded SVG looks the same without the page's CSS.
 export const PALS = {
-  whiskers: ['#e8112d', '#0a0a0a', '#f59e0b', '#2563eb', '#16a34a', '#7c3aed', '#0891b2', '#db2777', '#65a30d', '#ea580c'],
+  whiskers: ['#1d4ed8', '#0a0a0a', '#f59e0b', '#dc2626', '#16a34a', '#7c3aed', '#0891b2', '#db2777', '#65a30d', '#ea580c'],
   okabe: ['#E69F00', '#56B4E9', '#009E73', '#D55E00', '#0072B2', '#CC79A7', '#F0E442', '#000000'],
   soft: ['#f28b82', '#fbbc04', '#81c995', '#78d9ec', '#aecbfa', '#d7aefb', '#fdcfe8', '#c4c7c5'],
   mono: ['#0a0a0a', '#4b4b50', '#7a7a82', '#a3a3ab', '#c9c9cf', '#e4e4e7']
 };
-export const DEFAULT_STYLE = { title: '', ptColor: '#e8112d', fill: '#f2f2f2', palette: 'whiskers', psize: 4.2, popacity: 1, font: 12, height: 420, ymin: null, ymax: null, grid: true, letters: true, mean: true, marks: 'letters', preset: 'screen', width: 640, mm: null };
+export const DEFAULT_STYLE = { title: '', ptColor: '#1d4ed8', fill: '#f2f2f2', palette: 'whiskers', psize: 4.2, popacity: 1, font: 12, height: 420, ymin: null, ymax: null, grid: true, letters: true, mean: true, marks: 'letters', preset: 'screen', width: 640, mm: null };
 const FONT = 'Inter, Helvetica, Arial, sans-serif';
 let W = 640; const ML = 66, MR = 24;
 const TX = {
@@ -173,7 +173,7 @@ export function drawChart(type, M, o) {
   } else if (type === 'heatmap') {
     const P = {}; (M.pairs || []).forEach(x => { P[x.a + '\u0001' + x.b] = x; P[x.b + '\u0001' + x.a] = { ...x, diff: x.diff == null ? null : -x.diff }; });
     const cs = Math.min(70, Math.min(pw, ph - 10) / k), x0 = ML + (pw - cs * k) / 2, y0 = MT + 8, hl = Math.max(4, Math.min(16, Math.floor((x0 - 10) / (FS * 0.58))));
-    const col = p => p == null ? '#f4f4f5' : p < 0.001 ? '#e8112d' : p < 0.01 ? '#f0586b' : p < o.alpha ? '#f9a6b0' : '#f4f4f5';
+    const col = p => p == null ? '#f4f4f5' : p < 0.001 ? '#1d4ed8' : p < 0.01 ? '#4f7be8' : p < o.alpha ? '#a9c1f5' : '#f4f4f5';
     G.forEach((gi, i) => G.forEach((gj, j) => { const x = x0 + j * cs, y = y0 + i * cs;
       if (i === j) { s += `<rect x="${x}" y="${y}" width="${cs}" height="${cs}" fill="#fff" stroke="#e4e4e7"/>`; return; }
       const p = P[(gi.key ?? gi.name) + '\u0001' + (gj.key ?? gj.name)]; if (!p) return; const pv = p.p_adj;

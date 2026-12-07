@@ -131,7 +131,7 @@ export function drawPower(res, st = {}, lang = 'en', labels = {}) {
   const dec = lang !== 'en', cu = arr(res.curve), f = v => num(v, dec), nmax = Math.max(...cu.map(p => p.n)), nmin = Math.min(...cu.map(p => p.n));
   const xt = niceTicks(nmin, nmax, 7).filter(v => v >= nmin - 1e-9), c = frame({ w: st.width || 640, h: st.height || 380, font: st.font || 12, title: st.title, x: { lo: nmin, hi: nmax, ticks: xt.map(v => ({ v, l: f(v) })), label: labels.x }, y: { lo: 0, hi: 1, ticks: [0, 0.2, 0.4, 0.6, 0.8, 1].map(v => ({ v, l: f(v) })), label: labels.y } });
   let s = c.head + '<g clip-path="url(#tp)">' + `<line x1="${c.ML}" x2="${c.W - c.MR}" y1="${c.sy(0.8)}" y2="${c.sy(0.8)}" stroke="#bbb" stroke-dasharray="4 4"/>`;
-  s += `<polyline fill="none" stroke="#e8112d" stroke-width="2.6" points="${cu.map(p => `${c.sx(p.n)},${c.sy(p.power)}`).join(' ')}"/>`;
+  s += `<polyline fill="none" stroke="#1d4ed8" stroke-width="2.6" points="${cu.map(p => `${c.sx(p.n)},${c.sy(p.power)}`).join(' ')}"/>`;
   cu.forEach(p => { s += `<circle cx="${c.sx(p.n)}" cy="${c.sy(p.power)}" r="6" fill="transparent" ${tip([`n = ${p.n}`, `${labels.power || 'power'} = ${f(p.power)}`])}/>`; });
   s += `<line x1="${c.sx(res.n_up)}" x2="${c.sx(res.n_up)}" y1="${c.MT}" y2="${c.MT + c.ph}" stroke="#111" stroke-dasharray="5 4"/><circle cx="${c.sx(res.n_up)}" cy="${c.sy(res.power_exact)}" r="6" fill="#111" ${tip([`n = ${res.n_up}`, `${labels.power || 'power'} = ${f(res.power_exact)}`])}/>`;
   return s + '</g>' + c.axes + '</svg>';
