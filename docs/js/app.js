@@ -1,5 +1,5 @@
 import { T, trR } from './i18n.js';
-import { parseDelimited, analyzeTable, guessHeaderRow, suggestLayout, buildDataset } from './import.js';
+import { parseDelimited, analyzeTable, guessHeaderRow, suggestLayout, buildDataset, toNumber, cellText } from './import.js';
 import * as engine from './engine.js';
 import * as rc from './rcode.js';
 import { explain } from './explain.js';
@@ -9,6 +9,8 @@ import { validate } from './checks.js';
 import { prepare, TRANS, tLabel } from './prep.js';
 import * as ses from './session.js';
 import { EXAMPLES } from './examples.js';
+import * as tools from './tools.js';
+import { drawFacet } from './facet.js';
 
 const $ = id => document.getElementById(id);
 const esc = s => String(s ?? '').replace(/[&<>"]/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]));
@@ -26,9 +28,10 @@ function applyLang() {
   $('copymethods').textContent = t('copy'); $('copyr').textContent = t('copy');
   setR(rState);
   if (S.info) { renderForm(); renderPreview(); }
-  if (S.last && S.example) runAnalysis(); else if (S.last) renderResults();
+  if (S.last && S.example) runAnalysis(); else if (S.last) renderResults(); else if (tools.active()) tools.render();
   if (S.batch) renderBatch();
   if (!$('gallery').hidden) renderGallery();
+  tools.powerRerender();
 }
 function setR(state, msg) {
   rState = state; const el = $('rstatus');
@@ -89,6 +92,7 @@ function colSelect(id, sel, n) { return `<select id="${id}" aria-labelledby="sq$
 function stepCard(n, q, hint, body) { return `<div class="stepcard"><span class="num">${n}</span><div class="sbody"><h4 id="sq${n}">${esc(q)}</h4><p class="hint">${esc(hint)}</p>${body}</div></div>`; }
 function defaultYlab() { return (S.layout.mode === 'long' && S.goal !== 'cat' && S.info.names[S.layout.value]) || t('y_default'); }
 function setGoal(g) {
+  if (tools.isTool(g)) { S.goal = g; S.layout = tools.defaultLayout(g, S.info); $('batchres').hidden = true; renderForm(); renderPreview(); return; }
   const info = S.info, num = info.cols.filter(c => isNumCol(c) && !c.id), txt = info.cols.filter(c => c.kind === 'text'); S.goal = g;
   if (g === 'wide') S.layout = { mode: 'wide', cols: num.map(c => c.index) };
   else if (g === 'paired') { const idc = subjectCol(); S.layout = { mode: 'wide', paired: true, cols: num.map(c => c.index), idCol: idc ? idc.index : null }; }
@@ -103,15 +107,18 @@ function setGoal(g) {
   $('batchres').hidden = true;
   renderForm(); renderPreview();
 }
+const GTABS = [['cmp', ['one', 'two', 'wide', 'paired', 'cat', 'batch']], ['rel', ['reg', 'dose']], ['spec', ['qpcr', 'surv']]];
 function renderForm() {
   const L = S.layout, info = S.info, goal = S.goal, txt = info.cols.filter(c => c.kind === 'text');
-  let h = `<div class="goalbox"><h3 class="gh">${t('goal_h')}</h3><div class="goals" role="radiogroup">` + ['one', 'two', 'wide', 'paired', 'cat', 'batch'].map(g => `<label class="goal ${goal === g ? 'on' : ''}"><input type="radio" name="goal" value="${g}" ${goal === g ? 'checked' : ''}><b>${t('goal_' + g)}</b><span>${t('goal_' + g + '_d')}</span></label>`).join('') + '</div>';
+  const tool = tools.isTool(goal), tab = GTABS.find(([, l]) => l.includes(goal))[0];
+  let h = `<div class="goalbox"><h3 class="gh">${t('goal_h')}</h3><div class="gtabs" role="tablist">` + GTABS.map(([k]) => `<button type="button" role="tab" class="gtab ${tab === k ? 'on' : ''}" data-gt="${k}" aria-selected="${tab === k}">${t('gt_' + k)}</button>`).join('') + `</div><div class="goals" role="radiogroup">` + GTABS.find(([k]) => k === tab)[1].map(g => `<label class="goal ${goal === g ? 'on' : ''}"><input type="radio" name="goal" value="${g}" ${goal === g ? 'checked' : ''}><b>${t('goal_' + g)}</b><span>${t('goal_' + g + '_d')}</span></label>`).join('') + '</div>';
   if (goal === 'one' && txt.length >= 2) h += `<div class="suggest"><span>💡 ${esc(t('suggest_two').replace('{a}', txt[0].name).replace('{b}', txt[1].name))}</span><button type="button" class="pill small" id="sg_two">${t('suggest_two_yes')}</button></div>`;
   h += '</div><div class="stepcards">';
   const wideLike = goal === 'wide' || goal === 'batch' || (goal === 'paired' && L.mode === 'wide'), chips = () => '<div class="chips">' + info.cols.filter(isNumCol).map(c => `<label class="chip ${(L.cols || []).includes(c.index) ? 'on' : ''}"><input type="checkbox" class="f_col" value="${c.index}" ${(L.cols || []).includes(c.index) ? 'checked' : ''}><span>${esc(c.name)}</span>${c.id ? `<em>${esc(t('kind_id'))}</em>` : ''}</label>`).join('') + '</div>';
   const optSel = (id, sel, noneKey, n) => `<select id="${id}" aria-labelledby="sq${n}"><option value="">${esc(t(noneKey))}</option>${info.cols.map(c => `<option value="${c.index}" ${sel === c.index ? 'selected' : ''}>${esc(c.name)}</option>`).join('')}</select>`;
   if (goal === 'paired') h += `<div class="seg pl" id="f_pl" role="group">${[['wide', 'pl_wide'], ['long', 'pl_long']].map(([m, k]) => `<button type="button" data-m="${m}" class="${L.mode === m ? 'on' : ''}">${t(k)}</button>`).join('')}</div>`;
-  if (goal === 'batch') {
+  if (tool) h += tools.stepsHtml();
+  else if (goal === 'batch') {
     h += stepCard(1, t('q_group'), t('hint_group'), `<div class="selwrap">${colSelect('f_group', L.group, 1)}</div><div class="colinfo" id="ci_group">${colInfo(L.group)}</div>`);
     h += stepCard(2, t('q_bcols'), t('hint_bcols'), chips());
   } else if (goal === 'cat') {
@@ -136,15 +143,19 @@ function renderForm() {
   h += `<label>${t('header_row')}<select id="f_header">${Array.from({ length: nOpts }, (_, i) => `<option value="${i}" ${i === S.header ? 'selected' : ''}>${i + 1}</option>`).join('')}</select></label>`;
   h += `<label>${t('alpha')}<span class="seg" id="f_alpha">${[0.05, 0.01, 0.1].map(a => `<button type="button" data-a="${a}" class="${a === S.alpha ? 'on' : ''}">${dec(a)}</button>`).join('')}</span><small>${t('alpha_hint')}</small></label>`;
   if (goal === 'paired') h += `<label>${t('test')}<select id="f_test">${[['auto', 't_auto'], ['parametric', 't_pparam'], ['rank', 't_prank']].map(([v, k]) => `<option value="${v}" ${v === S.ptest ? 'selected' : ''}>${t(k)}</option>`).join('')}</select><small id="testdesc">${t('td_p_' + S.ptest)}</small></label>`;
-  else if (goal !== 'cat') h += `<label>${t('test')}<select id="f_test">${[['auto', 't_auto'], ['anova', 't_anova'], ['welch', 't_welch'], ['kruskal', 't_kruskal']].map(([v, k]) => `<option value="${v}" ${v === S.test ? 'selected' : ''}>${t(k)}</option>`).join('')}</select><small id="testdesc">${t('td_' + S.test)}</small></label>`;
+  else if (goal !== 'cat' && !tool) h += `<label>${t('test')}<select id="f_test">${[['auto', 't_auto'], ['anova', 't_anova'], ['welch', 't_welch'], ['kruskal', 't_kruskal']].map(([v, k]) => `<option value="${v}" ${v === S.test ? 'selected' : ''}>${t(k)}</option>`).join('')}</select><small id="testdesc">${t('td_' + S.test)}</small></label>`;
   if (goal === 'one' || goal === 'wide') h += `<label>${t('post_h')}<select id="f_post"><option value="all" ${S.control == null ? 'selected' : ''}>${t('post_all')}</option><option value="ctrl" ${S.control != null ? 'selected' : ''}>${t('post_ctrl')}</option></select><small>${t('post_hint')}</small></label><label id="ctrlwrap" ${S.control == null ? 'hidden' : ''}>${t('ctrl_h')}<select id="f_ctrl"></select></label>`;
-  if (goal !== 'cat' && goal !== 'batch') h += `<label>${t('trans_h')}<select id="f_trans">${TRANS.map(k => `<option value="${k}" ${S.trans === k ? 'selected' : ''}>${t('tr_' + k)}</option>`).join('')}</select><small>${t('trans_hint')}</small></label>`;
-  if (goal !== 'cat' && goal !== 'paired') h += `<label class="chk"><span><input type="checkbox" id="f_out" ${S.dropOut ? 'checked' : ''}> ${t('out_h')}</span><small>${t('out_hint')}</small></label>`;
-  if (goal !== 'cat' && goal !== 'batch') h += `<label>${t('ylab')}<input type="text" id="f_ylab" value="${esc(S.ylab)}"></label>`;
+  if (goal !== 'cat' && goal !== 'batch' && !tool) h += `<label>${t('trans_h')}<select id="f_trans">${TRANS.map(k => `<option value="${k}" ${S.trans === k ? 'selected' : ''}>${t('tr_' + k)}</option>`).join('')}</select><small>${t('trans_hint')}</small></label>`;
+  if (goal !== 'cat' && goal !== 'paired' && !tool) h += `<label class="chk"><span><input type="checkbox" id="f_out" ${S.dropOut ? 'checked' : ''}> ${t('out_h')}</span><small>${t('out_hint')}</small></label>`;
+  if (goal !== 'cat' && goal !== 'batch' && !tool) h += `<label>${t('ylab')}<input type="text" id="f_ylab" value="${esc(S.ylab)}"></label>`;
+  if (tool) h += tools.advExtra();
+  else if (L.mode === 'long' && !L.paired && (goal === 'one' || goal === 'two')) h += `<label class="wide">${esc(lang === 'es' ? 'Unidad experimental (opcional)' : lang === 'ca' ? 'Unitat experimental (opcional)' : 'Experimental unit (optional)')}<select id="f_unit"><option value="">${esc(lang === 'es' ? '— cada fila es independiente —' : lang === 'ca' ? '— cada fila és independent —' : '— every row is independent —')}</option>${info.cols.map(c => `<option value="${c.index}" ${L.unit === c.index ? 'selected' : ''}>${esc(c.name)}</option>`).join('')}</select><small>${esc(lang === 'es' ? 'Si varias filas son medidas repetidas de la misma maceta, animal o placa, elige la columna que las identifica: se promedian y se compara entre unidades (evita la pseudorreplicación).' : lang === 'ca' ? 'Si diverses files són mesures repetides del mateix test, animal o placa, tria la columna que les identifica: es fa la mitjana i es compara entre unitats (evita la pseudoreplicació).' : 'If several rows are repeated measurements of the same pot, animal or plate, choose the column that identifies it: they are averaged and the comparison is between units (avoids pseudoreplication).')}</small></label>`;
   h += '</div></details>';
   $('form').innerHTML = h; $('run').textContent = t('run');
   const on = (id, fn) => { const e = $(id); if (e) e.onchange = fn; };
   document.querySelectorAll('input[name=goal]').forEach(r => r.onchange = () => setGoal(r.value));
+  document.querySelectorAll('.gtab').forEach(b => b.onclick = () => setGoal(GTABS.find(([k]) => k === b.dataset.gt)[1][0]));
+  if (tool) tools.bind(() => { renderForm(); renderPreview(); }, renderPreview);
   if ($('sg_two')) $('sg_two').onclick = () => setGoal('two');
   on('f_sheet', e => chooseSheet(+e.target.value));
   on('f_header', e => { S.header = +e.target.value; reanalyze(true); });
@@ -163,6 +174,7 @@ function renderForm() {
   fillCtrl();
   on('f_post', e => { if (e.target.value === 'ctrl') { const g = (dataset().groups || []); S.control = S.control != null && g.includes(S.control) ? S.control : (g[0] ?? null); } else S.control = null; $('ctrlwrap').hidden = S.control == null; fillCtrl(); });
   on('f_ctrl', e => { S.control = e.target.value; });
+  on('f_unit', e => { L.unit = e.target.value === '' ? null : +e.target.value; fillCtrl(); renderPreview(); });
   on('f_trans', e => { S.trans = e.target.value; renderPreview(); });
   on('f_out', e => { S.dropOut = e.target.checked; renderPreview(); });
   if ($('f_ylab')) $('f_ylab').oninput = e => S.ylab = e.target.value;
@@ -180,11 +192,25 @@ function fillCtrl() {
   if (S.control != null && !g.includes(S.control)) S.control = g[0] ?? null;
   el.innerHTML = g.map(x => `<option value="${esc(x)}" ${x === S.control ? 'selected' : ''}>${esc(x)}</option>`).join('');
 }
-function dataset() { try { return buildDataset(S.info, S.layout); } catch (e) { return { error: e.message }; } }
-function roleOf(j) { const L = S.layout; if (L.mode === 'batch') return j === L.group ? 'group' : (L.cols || []).includes(j) ? 'col' : ''; if (L.mode === 'cat') return j === L.group ? 'group' : j === L.outcome ? 'outcome' : j === L.count ? 'count' : ''; if (L.mode === 'wide') return (L.cols || []).includes(j) ? 'col' : j === L.idCol ? 'id' : ''; return j === L.group ? 'group' : j === L.value ? 'value' : j === L.factor2 ? 'f2' : j === L.id ? 'id' : ''; }
+function unitCollapse(info, L) {   // experimental units: average the repeated measurements of each unit (pot, animal, plate) before comparing groups
+  const m = new Map(), owner = new Map(); let nMeas = 0, conflict = null;
+  info.body.forEach(r => {
+    const x = toNumber(r[L.value]), g = cellText(r[L.group]), f = L.factor2 != null ? cellText(r[L.factor2]) : '', u = cellText(r[L.unit]);
+    if (x === null || Number.isNaN(x) || g === '' || u === '') return; nMeas++;
+    const key = g + '\u0001' + f; if (owner.has(u) && owner.get(u) !== key) conflict = conflict || u; owner.set(u, key);
+    const k = key + '\u0001' + u; if (!m.has(k)) m.set(k, { row: r.slice(), sum: 0, n: 0 }); const e = m.get(k); e.sum += x; e.n++;
+  });
+  const body = [...m.values()].map(e => { const r = e.row; r[L.value] = e.sum / e.n; return r; });
+  return { info: { ...info, body, nRows: body.length }, nMeas, nUnits: body.length, conflict };
+}
+function dataset() { try { if (S.layout.mode === 'tool') return tools.dataset(S.info, S.layout);
+  if (S.layout.mode === 'long' && S.layout.unit != null && !S.layout.paired && ['one', 'two'].includes(S.goal)) { const u = unitCollapse(S.info, S.layout), ds = buildDataset(u.info, S.layout); ds.unitInfo = { nMeas: u.nMeas, nUnits: u.nUnits, conflict: u.conflict }; return ds; }
+  return buildDataset(S.info, S.layout); } catch (e) { return { error: e.message }; } }
+function roleOf(j) { const L = S.layout; if (L.mode === 'tool') return tools.roleOf(L, j); if (L.mode === 'batch') return j === L.group ? 'group' : (L.cols || []).includes(j) ? 'col' : ''; if (L.mode === 'cat') return j === L.group ? 'group' : j === L.outcome ? 'outcome' : j === L.count ? 'count' : ''; if (L.mode === 'wide') return (L.cols || []).includes(j) ? 'col' : j === L.idCol ? 'id' : ''; return j === L.group ? 'group' : j === L.value ? 'value' : j === L.factor2 ? 'f2' : j === L.id ? 'id' : ''; }
 function renderPreview() {
   S.stale = true; renderNext();
   const nc = Math.min(12, S.info.names.length), roleTag = r => r ? `<em>${t('role_' + (r === 'col' ? 'group' : r))}</em>` : '';
+  $('next').hidden = tools.isTool(S.goal);
   $('preview').innerHTML = `<div class="tablewrap"><table class="ptable"><thead><tr>${S.info.names.slice(0, nc).map((n, j) => `<th class="r-${roleOf(j)}">${esc(n)}${roleTag(roleOf(j))}</th>`).join('')}</tr></thead><tbody>${S.info.body.slice(0, 6).map(r => `<tr>${Array.from({ length: nc }, (_, j) => `<td class="r-${roleOf(j)}">${esc(r[j] instanceof Date ? r[j].toISOString().slice(0, 10) : r[j])}</td>`).join('')}</tr>`).join('')}</tbody></table></div><p class="note">${S.info.nRows} ${t('rows')}${S.info.names.length > nc ? ' · ' + (S.info.names.length - nc) + ' +' : ''}</p>`;
   const ds = dataset(), d = $('dropped');
   if (ds.droppedTotal) {
@@ -194,19 +220,22 @@ function renderPreview() {
   fillCtrl(); renderChecks(ds);
 }
 function renderChecks(ds) {
-  const list = validate(S.info, S.layout, ds, lang); S.checks = list;
-  if (ds && !ds.error && ds.n && !list.some(c => c.level === 'error')) {
+  const isT = S.layout.mode === 'tool', list = isT ? tools.validate(S.info, S.layout, ds) : validate(S.info, S.layout, ds, lang); S.checks = list;
+  if (!isT && ds && !ds.error && ds.n && !list.some(c => c.level === 'error')) {
     const pr = prepare(ds, { trans: S.goal === 'cat' ? 'none' : S.trans, dropOut: S.dropOut && ['one', 'two', 'wide'].includes(S.goal) });
     if (pr.bad.length) list.push({ level: pr.ds.n < 4 ? 'error' : 'warn', text: t('prep_bad').replace('{n}', pr.bad.length).replace('{f}', t('tr_' + S.trans)).replace('{rows}', pr.bad.slice(0, 6).map(b => b.row).join(', ')) });
     if (pr.outliers.length) list.push({ level: 'info', text: (pr.excluded ? t('prep_out_ex') : t('prep_out')).replace('{n}', pr.outliers.length).replace('{list}', pr.outliers.slice(0, 6).map(o => `${t('row')} ${o.row} (${o.group}: ${dec(+o.value.toPrecision(4))})`).join('; ') + (pr.outliers.length > 6 ? '…' : '')) });
     if (pr.excluded && pr.ds.n && Math.min(...Object.values(pr.ds.group.reduce((a, g) => (a[g] = (a[g] || 0) + 1, a), {}))) < 2) list.push({ level: 'error', text: t('prep_out_few') });
     S.prep = pr;
   } else S.prep = null;
+  if (!isT && ds && ds.unitInfo) { const u = ds.unitInfo, T3 = (a, b, c) => lang === 'es' ? b : lang === 'ca' ? c : a;
+    if (u.conflict) list.push({ level: 'error', text: T3(`Each experimental unit must belong to one group, but “${u.conflict}” appears in more than one. Give units unique names (for example pot 1-A, pot 1-B).`, `Cada unidad experimental debe pertenecer a un solo grupo, pero «${u.conflict}» aparece en más de uno. Da nombres únicos a las unidades (por ejemplo maceta 1-A, maceta 1-B).`, `Cada unitat experimental ha de pertànyer a un sol grup, però «${u.conflict}» apareix en més d'un. Dóna noms únics a les unitats (per exemple test 1-A, test 1-B).`) });
+    else list.push({ level: u.nUnits === u.nMeas ? 'warn' : 'info', text: u.nUnits === u.nMeas ? T3('Every row is its own unit, so averaging changes nothing. Check that the unit column is the right one.', 'Cada fila es su propia unidad, así que promediar no cambia nada. Comprueba que la columna de unidad es la correcta.', 'Cada fila és la seva pròpia unitat, així que fer la mitjana no canvia res. Comprova que la columna d\'unitat és la correcta.') : T3(`${u.nMeas} measurements are averaged into ${u.nUnits} experimental units; the comparison uses the units, which are the true replicates.`, `${u.nMeas} medidas se promedian en ${u.nUnits} unidades experimentales; la comparación usa las unidades, que son las verdaderas réplicas.`, `${u.nMeas} mesures es fan la mitjana en ${u.nUnits} unitats experimentals; la comparació usa les unitats, que són les veritables rèpliques.`) }); }
   const el = $('checks'), bad = list.some(c => c.level === 'error');
   el.hidden = !list.length;
   el.innerHTML = list.map(c => `<div class="alert ${c.level === 'error' ? 'error' : c.level}" role="alert"><b>${c.level === 'error' ? '⛔' : c.level === 'warn' ? '⚠' : 'ℹ'}</b><span>${esc(c.text)}</span></div>`).join('');
   $('run').disabled = bad; $('run').title = bad ? t('run_blocked') : '';
-  const rd = $('ready'); rd.hidden = bad || !ds || !ds.n; if (!rd.hidden) rd.textContent = '✓ ' + t('ready').replace('{n}', ds.n).replace('{k}', ds.groups.length * (ds.factor2 ? new Set(ds.factor2).size : 1));
+  const rd = $('ready'); rd.hidden = bad || !ds || !ds.n; if (!rd.hidden) rd.textContent = '✓ ' + (isT ? { en: `${ds.n} rows ready`, es: `${ds.n} filas listas`, ca: `${ds.n} files llestes` }[lang] : t('ready').replace('{n}', ds.n).replace('{k}', ds.groups.length * (ds.factor2 ? new Set(ds.factor2).size : 1)));
 }
 
 // ---------- example gallery ----------
@@ -232,7 +261,7 @@ async function loadExample(ex) {
 // ---------- save / reopen / share ----------
 function snapshot() {
   const sh = S.sheets[S.si]; if (!sh) return null;
-  return { app: 'whiskers', v: 1, lang, file: S.file, sheets: [{ name: sh.name, data: sh.data }], si: 0, header: S.header, goal: S.goal, layout: S.layout, alpha: S.alpha, test: S.test, ptest: S.ptest, control: S.control, trans: S.trans, dropOut: S.dropOut, ylab: S.ylab, chart: S.chart, points: S.points, error: S.error, style: S.style, ran: !!(S.last || S.batch), example: S.example };
+  return { app: 'whiskers', v: 1, lang, file: S.file, sheets: [{ name: sh.name, data: sh.data }], si: 0, header: S.header, goal: S.goal, layout: S.layout, alpha: S.alpha, test: S.test, ptest: S.ptest, control: S.control, trans: S.trans, dropOut: S.dropOut, ylab: S.ylab, chart: S.chart, points: S.points, error: S.error, style: S.style, ran: !!(S.last || S.batch || tools.active()), example: S.example };
 }
 async function restore(o) {
   if (!o || o.app !== 'whiskers' || !o.sheets || !o.sheets.length) throw new Error(t('sess_bad'));
@@ -240,7 +269,7 @@ async function restore(o) {
   S.info = analyzeTable(S.sheets[0].data, S.header); S.layout = o.layout; S.goal = o.goal;
   Object.assign(S, { alpha: o.alpha ?? 0.05, test: o.test || 'auto', ptest: o.ptest || 'auto', control: o.control ?? null, trans: o.trans || 'none', dropOut: !!o.dropOut, ylab: o.ylab || 'Value', chart: o.chart || 'box', points: o.points !== false, error: o.error || 'sem' });
   const style = { ...DEFAULT_STYLE, order: null, names: {}, hidden: [], xlab: null, ylab: null, pngScale: 3, ...(o.style || {}) };
-  S.style = style; S.last = null; S.batch = null; $('config').hidden = false; $('results').hidden = true; $('batchres').hidden = true; setStep(2); renderForm(); renderPreview();
+  S.style = style; S.last = null; S.batch = null; tools.clear(); $('config').hidden = false; $('results').hidden = true; $('batchres').hidden = true; setStep(2); renderForm(); renderPreview();
   if (o.ran) { await engine.start(); await runAnalysis(); if (S.last) { S.style = { ...style }; renderResults(); } }
   $('config').scrollIntoView({ behavior: 'smooth' });
 }
@@ -255,8 +284,9 @@ function reportHtml() {
   const batch = !$('batchres').hidden, esc2 = esc, d = new Date().toISOString().slice(0, 10);
   const css = 'body{font:15px/1.55 Inter,Helvetica,Arial,sans-serif;max-width:860px;margin:32px auto;padding:0 20px;color:#111}h1{font-size:28px;margin:0 0 4px}h2{font-size:18px;margin:28px 0 8px;border-top:1px solid #ddd;padding-top:14px}.meta{color:#666;font-size:13px}.headline{font-size:19px;font-weight:600;margin:14px 0}.cards{display:grid;grid-template-columns:repeat(auto-fit,minmax(190px,1fr));gap:10px}.c,.xcard{border:1px solid #ddd;border-radius:10px;padding:10px 12px}.c small{display:block;color:#666;text-transform:uppercase;font-size:11px}.c b{display:block;font-size:17px}.badge{font-size:12px;font-weight:700}.badge.bad{color:#b00020}.note{color:#555;font-size:13px}.xgrid{display:grid;gap:10px}.xcard h4{margin:0 0 4px}.xcard p{margin:0}table{border-collapse:collapse;width:100%;font-size:13.5px;margin:6px 0 16px}th,td{border-bottom:1px solid #e5e5e5;padding:5px 8px;text-align:left}th.n,td.n{text-align:right;font-variant-numeric:tabular-nums}svg{max-width:100%;height:auto}pre{background:#f6f6f6;padding:12px;overflow:auto;font-size:12.5px;border-radius:8px;white-space:pre-wrap}.m{background:#f6f6f6;padding:12px;border-radius:8px}button,.linkbtn{all:unset}@media print{h2{break-after:avoid}.xcard,.c,svg,table{break-inside:avoid}}';
   const src = S.file ? `${S.file}${S.sheets[S.si] && S.sheets.length > 1 ? ' · ' + S.sheets[S.si].name : ''}` : '';
-  let body = `<h1>${t('rep_title')}</h1><p class="meta">${esc2(d)}${src ? ' · ' + esc2(src) : ''} · Whiskers · ${esc2(((S.last || S.batch || {}).j || {}).r_version || 'R')}</p>`;
-  if (batch) body += `<p class="headline">${esc2($('bheadline').textContent)}</p>${$('btable').innerHTML}<p class="note">${esc2($('bnote').textContent)}</p><h2>${t('rcode_h')}</h2><pre>${esc2($('brcode').textContent)}</pre>`;
+  let body = `<h1>${t('rep_title')}</h1><p class="meta">${esc2(d)}${src ? ' · ' + esc2(src) : ''} · Whiskers · ${esc2(tools.active() ? tools.rVersion() : ((S.last || S.batch || {}).j || {}).r_version || 'R')}</p>`;
+  if (tools.active()) body += tools.reportBody();
+  else if (batch) body += `<p class="headline">${esc2($('bheadline').textContent)}</p>${$('btable').innerHTML}<p class="note">${esc2($('bnote').textContent)}</p><h2>${t('rcode_h')}</h2><pre>${esc2($('brcode').textContent)}</pre>`;
   else body += `<p class="headline">${esc2($('headline').textContent)}</p><div style="text-align:center">${(S.curSvg || '').replace(/^<\?xml[^>]*\?>\s*/, '')}</div><p class="note">${esc2($('lettersnote').textContent)}</p><h2>${t('rep_checks')}</h2><div class="cards">${$('fourchecks').innerHTML}</div><h2>${t('explain_h')}</h2><div class="xgrid">${$('xgrid').innerHTML}</div><h2>${t('rep_tables')}</h2>${$('tables').innerHTML}${$('notes').innerHTML}<h2>${t('methods_h')}</h2><div class="m">${esc2($('methods').textContent)}</div><h2>${t('rcode_h')}</h2><pre>${esc2($('rcode').textContent)}</pre>`;
   return `<!doctype html><html lang="${lang}"><head><meta charset="utf-8"><title>${esc2(t('rep_title'))}</title><style>${css}</style></head><body>${body}<p class="note" style="margin-top:28px">${t('rep_made')}</p></body></html>`;
 }
@@ -271,6 +301,7 @@ async function runAnalysis(after) {
   if (typeof after !== 'function') after = null;
   showErr(''); const ds = dataset();
   if (S.checks.some(c => c.level === 'error')) return;
+  if (S.layout.mode === 'tool') return tools.run();
   if (ds.error) return showErr(t('err_cols'));
   if (S.layout.mode === 'long' && S.layout.factor2 != null && S.layout.factor2 === S.layout.group) return showErr(t('err_same'));
   const btn = $('run'); btn.disabled = true; btn.textContent = t('running');
@@ -279,9 +310,13 @@ async function runAnalysis(after) {
     const pr = S.prep || prepare(ds, { trans: S.trans, dropOut: S.dropOut && ['one', 'two', 'wide'].includes(S.goal) }), ds0 = ds, cat = S.goal === 'cat';
     const ctrlOk = ['one', 'wide'].includes(S.goal) && S.control != null && pr.ds.groups.includes(S.control) && pr.ds.groups.length > 2;
     const opts = { alpha: S.alpha, test: S.goal === 'paired' ? S.ptest : S.test, control: ctrlOk ? S.control : null, trans: cat ? 'none' : S.trans, dropOut: S.dropOut && !cat && S.goal !== 'paired', hasCount: cat && S.layout.count != null, ylab: cat ? t('y_prop') : tLabel(S.trans, S.ylab), xlab: ds.factor2 ? t('x_two') : (S.layout.mode === 'long' || cat ? S.info.names[S.layout.group] : t('g')) };
-    const j = await engine.run(pr.ds, opts);
+    const j = await engine.run(pr.ds, opts); let unit = null;
+    if (ds.unitInfo && !ds.unitInfo.conflict) {
+      unit = { nMeas: ds.unitInfo.nMeas, nUnits: ds.unitInfo.nUnits };
+      if (S.goal === 'one') try { const raw = buildDataset(S.info, S.layout), pr2 = prepare(raw, { trans: S.trans, dropOut: S.dropOut }), j2 = await engine.run(pr2.ds, opts); unit.p1 = j.res.omnibus.p; unit.p2 = j2.res.omnibus.p; } catch {}   // what pseudoreplication would have said
+    }
     S.style.order = null; S.style.names = {}; S.style.hidden = [];
-    S.runs = (S.runs || 0) + 1; S.last = { j, ds: pr.ds, ds0, prep: pr, opts, layout: JSON.parse(JSON.stringify(S.layout)), info: S.info }; S.stale = false; renderResults(); if (after) after(); else $('results').scrollIntoView({ behavior: 'smooth' });
+    S.runs = (S.runs || 0) + 1; S.last = { j, ds: pr.ds, ds0, prep: pr, opts, layout: JSON.parse(JSON.stringify(S.layout)), info: S.info }; S.last.unit = unit; histInit(); S.stale = false; renderResults(); if (after) after(); else $('results').scrollIntoView({ behavior: 'smooth' });
   } catch (e) { showErr(t('err_run') + trR(errText(e), lang)); }
   btn.disabled = S.checks.some(c => c.level === 'error'); btn.textContent = t('run');
 }
@@ -294,7 +329,7 @@ async function runBatch(ds, btn) {
   btn.disabled = S.checks.some(c => c.level === 'error'); btn.textContent = t('run');
 }
 function renderBatch() {
-  const { j, opts } = S.batch, rows = arr(j.table); $('batchres').hidden = false; $('results').hidden = true;
+  const { j, opts } = S.batch, rows = arr(j.table); $('batchres').hidden = false; $('results').hidden = true; tools.clear();
   const nSig = rows.filter(r => r.significant).length, fdr = t('fdr_note');
   $('bheadline').textContent = t('bhead').replace('{k}', rows.length).replace('{n}', nSig);
   $('btable').innerHTML = `<div class="tablewrap"><table class="btab"><thead><tr><th>${t('col')}</th><th>${t('chosen')}</th><th class="n">${t('p')}</th><th class="n">q (BH)</th><th>${t('high_low')}</th><th class="n">n</th><th></th></tr></thead><tbody>${rows.map(r => `<tr class="${r.significant ? 'sigrow' : ''}"><td><button type="button" class="linkbtn" data-col="${esc(r.column)}">${esc(r.column)}</button></td><td>${r.test ? esc(trR(r.test, lang)) : `<span class="note">${esc(trR(r.note, lang))}</span>`}</td><td class="n">${pTxt(r.p)}</td><td class="n">${pTxt(r.q)}</td><td>${r.highest ? esc(r.highest) + ' ▲ / ' + esc(r.lowest) + ' ▼' : '—'}</td><td class="n">${r.n}</td><td>${r.significant ? '<span class="badge">' + t('sig') + '</span>' : ''}</td></tr>`).join('')}</tbody></table></div>`;
@@ -315,7 +350,7 @@ const X = x => rc.fx(x);
 function pTxt(p) { return p == null ? '—' : p < 0.001 ? '< ' + dec('0.001') : dec(p.toFixed(3)); }
 function tbl(cols, rows) { return `<div class="tablewrap"><table><thead><tr>${cols.map(c => `<th class="${c.n ? 'n' : ''}">${esc(c.h)}</th>`).join('')}</tr></thead><tbody>${rows.map(r => `<tr>${cols.map(c => `<td class="${c.n ? 'n' : ''}">${esc(c.f(r))}</td>`).join('')}</tr>`).join('')}</tbody></table></div>`; }
 const arrOf = x => x == null ? [] : [].concat(x);
-function availableCharts() { const { j } = S.last, two = j.kind === 'two', r = two ? j.cells : j.res; if (j.kind === 'cat') return ['stack', 'props', 'r']; return CHARTS.filter(c => c === 'stack' || c === 'props' ? false : c === 'interaction' ? two : c === 'heatmap' ? arrOf(r.pairs).length > 0 && arrOf(r.describe).length > 2 : true); }
+function availableCharts() { const { j } = S.last, two = j.kind === 'two', r = two ? j.cells : j.res; if (j.kind === 'cat') return ['stack', 'props', 'r']; return CHARTS.filter(c => c === 'stack' || c === 'props' ? false : c === 'interaction' || c === 'facet' ? two : c === 'heatmap' ? arrOf(r.pairs).length > 0 && arrOf(r.describe).length > 2 : true); }
 function chartModel() {
   const { j, ds, opts } = S.last, two = j.kind === 'two', r = two ? j.cells : j.res;
   if (j.kind === 'cat') {
@@ -342,7 +377,7 @@ function renderChartArea() {
   if ($('o_pts')) $('o_pts').onchange = e => { S.points = e.target.checked; renderChartArea(); };
   if ($('o_err')) $('o_err').onchange = e => { S.error = e.target.value; renderChartArea(); };
   $('charthelp').textContent = t('help_' + S.chart) + ' ' + t('chart_hint');
-  S.curSvg = S.chart === 'r' ? j.svg : drawChart(S.chart, chartModel(), { lang, points: S.points, error: S.error, alpha: opts.alpha, style: S.style });
+  S.curSvg = S.chart === 'r' ? j.svg : S.chart === 'facet' ? drawFacet(chartModel(), { lang, style: S.style }) : drawChart(S.chart, chartModel(), { lang, points: S.points, error: S.error, alpha: opts.alpha, style: S.style });
   if ($('resultcard').classList.contains('full')) updateAr();
   const en = $('ednote'); if (en) en.textContent = S.chart === 'r' ? t('ed_r') : t('ed_note');
   $('plot').innerHTML = S.curSvg.replace(/^<\?xml[^>]*\?>\s*/, '');
@@ -353,9 +388,16 @@ function termName(term) {
   const g = S.info.names[S.layout.group], f = S.layout.factor2 != null ? S.info.names[S.layout.factor2] : 'f';
   return term === 'Residuals' ? t('residuals') : term === 'g' ? g : term === 'f' ? f : term === 'g:f' ? g + ' × ' + f : term;
 }
-function renderResults() {
+function renderUnitNote() {
+  const u = S.last && S.last.unit; if (!u) return; const T3 = (a, b, c) => lang === 'es' ? b : lang === 'ca' ? c : a;
+  const txt = u.p1 != null ? T3(`Experimental units: ${u.nMeas} measurements were averaged into ${u.nUnits} units. The omnibus p-value is ${pTxt(u.p1)}; treating every measurement as independent (pseudoreplication) would have given ${pTxt(u.p2)}, which overstates the evidence.`, `Unidades experimentales: ${u.nMeas} medidas se promediaron en ${u.nUnits} unidades. El valor p global es ${pTxt(u.p1)}; tratar cada medida como independiente (pseudorreplicación) habría dado ${pTxt(u.p2)}, que exagera la evidencia.`, `Unitats experimentals: ${u.nMeas} mesures es van fer la mitjana en ${u.nUnits} unitats. El valor p global és ${pTxt(u.p1)}; tractar cada mesura com a independent (pseudoreplicació) hauria donat ${pTxt(u.p2)}, que exagera l'evidència.`)
+    : T3(`Experimental units: ${u.nMeas} measurements were averaged into ${u.nUnits} units.`, `Unidades experimentales: ${u.nMeas} medidas se promediaron en ${u.nUnits} unidades.`, `Unitats experimentals: ${u.nMeas} mesures es van fer la mitjana en ${u.nUnits} unitats.`);
+  $('notes').insertAdjacentHTML('afterbegin', `<div class="alert info"><b>ℹ</b><span>${esc(txt)}</span></div>`);
+}
+function renderResults() { renderResults0(); renderUnitNote(); }
+function renderResults0() {
   const { j, ds, opts } = S.last; const two = j.kind === 'two', cat = j.kind === 'cat', paired = j.kind === 'paired', r = two ? j.cells : j.res, asm = r.assumptions || {};
-  $('results').hidden = false;
+  $('results').hidden = false; tools.clear();
   const effTxt = e => e ? ({ dz: "Cohen's dz", pes: 'partial η²', kendall: "Kendall's W", V: "Cramér's V" }[e.kind] || '') + ' = ' + X(e.value) : '';
   const chk = (ok, k, v, sub) => `<div class="c"><small>${k}</small><b>${v}</b><span class="badge ${ok ? '' : 'bad'}">${ok ? t('pass') : t('fail')}</span> <span class="note">${sub}</span></div>`;
   const omniCell = `<div class="c"><small>${t('chosen')}</small><b style="font-size:20px">${esc(trR(r.omnibus.name, lang))}</b><span class="note">${t('p')} = ${pTxt(r.omnibus.p)}</span></div>`, postCell = `<div class="c"><small>${t('posthoc')}</small><b style="font-size:20px">${esc(trR(r.posthoc_method, lang) || '—')}</b><span class="note">α = ${dec(opts.alpha)}</span></div>`;
@@ -426,7 +468,7 @@ function groupKeys() { const { j } = S.last, r = j.kind === 'two' ? j.cells : j.
 function openEditor(on) {
   const ed = $('editor'); if (on === undefined) on = ed.hidden;
   ed.hidden = !on; $('stage').classList.toggle('editing', on); $('editbtn').setAttribute('aria-expanded', on); $('editbtn').classList.toggle('on', on);
-  if (on && S.last) renderEditor();
+  if (on && S.last) { histInit(); renderEditor(); }
 }
 $('editbtn').onclick = () => openEditor(); $('edclose').onclick = () => openEditor(false);
 const PRESETS = { screen: null, nature1: { mm: 89, pt: 7 }, nature2: { mm: 183, pt: 7 }, cell1: { mm: 85, pt: 7 }, cell2: { mm: 174, pt: 7 }, pnas1: { mm: 87, pt: 8 }, pnas2: { mm: 178, pt: 8 } };
@@ -436,7 +478,7 @@ function applyPreset(k) {
   const w = Math.round(P.mm * 96 / 25.4); Object.assign(st, { width: w, mm: P.mm, font: Math.round(P.pt * 96 / 72 * 10) / 10, height: Math.round(w * 0.72), psize: P.mm > 120 ? 3 : 2.4, pngScale: 300 / 96 });
 }
 function renderEditor() {
-  if (!S.last || $('editor').hidden) return;
+  if (!S.last || $('editor').hidden) return; histBtns();
   const st = S.style, m = chartModel();
   const row = (id, label, input) => `<label class="er" for="${id}"><span>${label}</span>${input}</label>`;
   const sld = (id, label, min, max, step, v) => `<label class="er sl" for="${id}"><span>${label}<output>${v}</output></span><input type="range" id="${id}" min="${min}" max="${max}" step="${step}" value="${v}"></label>`;
@@ -444,6 +486,7 @@ function renderEditor() {
   $('editbody').innerHTML =
     sec('sec_text', row('e_title', t('ed_title'), `<input type="text" id="e_title" value="${esc(st.title)}">`) + row('e_y', t('ylab'), `<input type="text" id="e_y" value="${esc(st.ylab ?? m.ylab)}">`) + row('e_x', t('ed_x'), `<input type="text" id="e_x" value="${esc(st.xlab ?? m.xlab)}">`) + sld('e_fs', t('ed_font'), 9, 18, 1, st.font)) +
     sec('sec_color', `<div class="colors">${row('e_pt', t('ed_ptcolor'), `<input type="color" id="e_pt" value="${st.ptColor}">`)}${row('e_fill', t('ed_fill'), `<input type="color" id="e_fill" value="${st.fill}">`)}</div>` + row('e_pal', t('ed_palette'), `<select id="e_pal">${Object.keys(PALS).map(k => `<option value="${k}" ${st.palette === k ? 'selected' : ''}>${t('pal_' + k)}</option>`).join('')}</select>`) + sld('e_po', t('ed_popacity'), 0.2, 1, 0.05, st.popacity)) +
+    colorSection() +
     sec('sec_points', sld('e_ps', t('ed_psize'), 2, 8, 0.2, st.psize) + sld('e_h', t('ed_height'), 280, 620, 10, st.height)) +
     sec('sec_axis', `<div class="two"><input type="number" step="any" id="e_ymin" aria-label="${t('ed_ymin')}" placeholder="${t('ed_ymin')} (${t('ed_auto')})" value="${st.ymin ?? ''}"><input type="number" step="any" id="e_ymax" aria-label="${t('ed_ymax')}" placeholder="${t('ed_ymax')} (${t('ed_auto')})" value="${st.ymax ?? ''}"></div>`) +
     sec('sec_marks', row('e_marks', t('ed_marks'), `<select id="e_marks">${['letters', 'brackets', 'none'].map(k => `<option value="${k}" ${st.marks === k ? 'selected' : ''}>${t('mk_' + k)}</option>`).join('')}</select>`)) +
@@ -453,6 +496,20 @@ function renderEditor() {
     `<div class="erow"><button type="button" class="pill small" id="e_reset">${t('ed_reset')}</button></div><p class="note" id="ednote">${t(S.chart === 'r' ? 'ed_r' : 'ed_note')}</p>`;
   renderGroupList();
 }
+function colorKeysNow() { const { j } = S.last, m = chartModel(); return j.kind === 'cat' ? m.cat.outcomes : j.kind === 'two' ? m.levelsA : m.groups.map(g => g.key); }
+function colorSection() {
+  const { j } = S.last; if (S.chart === 'heatmap' || S.chart === 'r' || (j.kind === 'two' && S.chart !== 'facet')) return '';
+  const pal = PALS[S.style.palette] || PALS.whiskers, keys = colorKeysNow(), st = S.style.colors || {};
+  const cur = (k, i) => { const c = st[k] || (['box', 'violin', 'bar', 'interval'].includes(S.chart) && j.kind !== 'cat' ? S.style.ptColor : pal[i % pal.length]); return /^#[0-9a-f]{6}$/i.test(c) ? c : '#e8112d'; };
+  return `<section class="es"><p class="esh">${t('ed_gcolors')}</p><div class="gcols">${keys.map((k, i) => `<label class="gc" title="${esc(k)}"><input type="color" class="gcol" data-k="${esc(k)}" value="${cur(k, i)}" aria-label="${esc(t('ed_gcolors') + ': ' + k)}"><span>${esc(k)}</span></label>`).join('')}</div><button type="button" class="pill small" id="e_gcreset">${t('ed_gcreset')}</button></section>`;
+}
+// undo / redo of the chart editor: snapshots of the whole style object
+const HIST = { past: [], future: [], last: '', timer: 0 };
+function histInit() { HIST.past = []; HIST.future = []; HIST.last = JSON.stringify(S.style); clearTimeout(HIST.timer); histBtns(); }
+function histPush() { clearTimeout(HIST.timer); const cur = JSON.stringify(S.style); if (cur === HIST.last) return; HIST.past.push(HIST.last); if (HIST.past.length > 60) HIST.past.shift(); HIST.future = []; HIST.last = cur; histBtns(); }
+const histSoon = () => { clearTimeout(HIST.timer); HIST.timer = setTimeout(histPush, 350); };
+function histGo(dir) { histPush(); const from = dir < 0 ? HIST.past : HIST.future, to = dir < 0 ? HIST.future : HIST.past; if (!from.length) return; to.push(HIST.last); HIST.last = from.pop(); S.style = JSON.parse(HIST.last); if (S.last) { renderEditor(); renderChartArea(); } histBtns(); }
+function histBtns() { const u = $('edundo'), r = $('edredo'); if (u) { u.disabled = !HIST.past.length; u.title = u.ariaLabel = t('ed_undo'); } if (r) { r.disabled = !HIST.future.length; r.title = r.ariaLabel = t('ed_redo'); } }
 function renderGroupList() {
   const keys = groupKeys(), st = S.style;
   $('glist').innerHTML = keys.map((k, i) => `<div class="grow" data-k="${esc(k)}"><input type="checkbox" class="gshow" ${st.hidden.includes(k) ? '' : 'checked'} title="${t('ed_show')}" aria-label="${t('ed_show')}"><input type="text" class="gname" value="${esc(st.names[k] ?? k)}" aria-label="${esc(k)}"><button type="button" class="mv" data-d="-1" ${i === 0 ? 'disabled' : ''} title="${t('ed_up')}" aria-label="${t('ed_up')}">↑</button><button type="button" class="mv" data-d="1" ${i === keys.length - 1 ? 'disabled' : ''} title="${t('ed_down')}" aria-label="${t('ed_down')}">↓</button></div>`).join('');
@@ -467,15 +524,17 @@ $('editbody').addEventListener('input', e => {
   else if (id === 'e_ymin') st.ymin = num(v); else if (id === 'e_ymax') st.ymax = num(v);
   else if (id === 'e_grid') st.grid = e.target.checked; else if (id === 'e_marks') st.marks = v; else if (id === 'e_preset') { applyPreset(v); renderEditor(); } else if (id === 'e_mean') st.mean = e.target.checked;
   else if (e.target.classList.contains('gname')) st.names[e.target.closest('.grow').dataset.k] = v;
+  else if (e.target.classList.contains('gcol')) { (st.colors = st.colors || {})[e.target.dataset.k] = v; }
   else if (e.target.classList.contains('gshow')) { const k = e.target.closest('.grow').dataset.k, vis = groupKeys().filter(x => !st.hidden.includes(x)); if (!e.target.checked && vis.length <= 1) { e.target.checked = true; return; } st.hidden = e.target.checked ? st.hidden.filter(x => x !== k) : st.hidden.concat(k); }
   else return;
-  redraw();
+  redraw(); histSoon();
 });
 $('editbody').addEventListener('click', e => {
-  if (e.target.id === 'e_reset') { resetStyle(); renderEditor(); redraw(); return; }
+  if (e.target.id === 'e_gcreset') { histPush(); delete S.style.colors; renderEditor(); redraw(); histPush(); return; }
+  if (e.target.id === 'e_reset') { histPush(); resetStyle(); renderEditor(); redraw(); histPush(); return; }
   const mv = e.target.closest('.mv'); if (!mv || mv.disabled) return;
   const keys = groupKeys(), k = mv.closest('.grow').dataset.k, i = keys.indexOf(k), d = +mv.dataset.d, j = i + d;
-  if (j < 0 || j >= keys.length) return; [keys[i], keys[j]] = [keys[j], keys[i]]; S.style.order = keys; renderGroupList(); redraw();
+  if (j < 0 || j >= keys.length) return; [keys[i], keys[j]] = [keys[j], keys[i]]; S.style.order = keys; renderGroupList(); redraw(); histPush();
 });
 
 // ---------- full screen / zoom ----------
@@ -497,11 +556,12 @@ document.addEventListener('keydown', e => { if (e.key === 'Escape') { if (!$('ga
 function save(name, data, type) { const a = document.createElement('a'); a.href = URL.createObjectURL(new Blob([data], { type })); a.download = name; document.body.appendChild(a); a.click(); a.remove(); setTimeout(() => URL.revokeObjectURL(a.href), 2000); }
 const DL = { svg: ['svg', () => `whiskers-${S.chart}`], png: ['png', () => `whiskers-${S.chart}`], r: ['R', () => 'whiskers'], rmd: ['Rmd', () => 'whiskers-analysis'], csv: ['csv', () => 'whiskers-tables'], pdf: ['pdf', () => `whiskers-${S.chart}`], sess: ['json', () => 'whiskers-session'], rep: ['html', () => 'whiskers-report'], bcsv: ['csv', () => 'whiskers-batch'] };
 let dlKind = null; S.dlNames = {};
-function cleanName(v, kind) { let n = String(v || '').replace(/[\\/:*?"<>|\u0000-\u001f]/g, '').trim().replace(/^\.+/, ''); const ext = '.' + DL[kind][0].toLowerCase(); if (n.toLowerCase().endsWith(ext)) n = n.slice(0, -ext.length).trim(); return n || DL[kind][1](); }
+const defName = k => tools.active() ? ({ svg: tools.baseName(), png: tools.baseName(), pdf: tools.baseName(), csv: tools.baseName() + '-tables', r: tools.baseName() + '-script' }[k] || DL[k][1]()) : DL[k][1]();
+function cleanName(v, kind) { let n = String(v || '').replace(/[\\/:*?"<>|\u0000-\u001f]/g, '').trim().replace(/^\.+/, ''); const ext = '.' + DL[kind][0].toLowerCase(); if (n.toLowerCase().endsWith(ext)) n = n.slice(0, -ext.length).trim(); return n || defName(kind); }
 function askDownload(kind) {
   dlKind = kind; const [ext, def] = DL[kind];
   $('dlh').textContent = t('dl_title').replace('{what}', t('dl_' + kind));
-  $('dlname').value = def(); $('dlext').textContent = '.' + ext;
+  $('dlname').value = defName(kind); $('dlext').textContent = '.' + ext;
   const isPng = kind === 'png'; $('dlscalewrap').hidden = !isPng;
   if (isPng) $('dlscale').innerHTML = S.style.mm ? [300, 600].map(d => `<option value="${d / 96}" ${Math.abs(S.style.pngScale - d / 96) < 0.01 ? 'selected' : ''}>${d} dpi</option>`).join('') : [1, 2, 3, 4].map(k => `<option value="${k}" ${+S.style.pngScale === k ? 'selected' : ''}>${k}×</option>`).join('');
   $('dlmodal').hidden = false; $('dlname').focus(); $('dlname').select();
@@ -524,7 +584,8 @@ async function savePdf(base, svgText) {   // vector PDF: the same SVG, page size
   } finally { host.remove(); }
 }
 async function download(kind, base) {
-  base = base || DL[kind][1]();
+  base = base || defName(kind);
+  if (tools.active() && ['svg', 'png', 'pdf', 'csv', 'r'].includes(kind)) return downloadTool(kind, base);
   if (kind === 'bcsv') { const rows = [[t('col'), 'n', t('chosen'), 'statistic', 'p', 'q_BH', 'highest', 'lowest', 'significant'], ...arr(S.batch.j.table).map(r => [r.column, r.n, r.test, r.stat, r.p, r.q, r.highest, r.lowest, r.significant])]; return save(`${base}.csv`, '﻿' + rows.map(r => r.map(v => /[",\n]/.test(String(v ?? '')) ? '"' + String(v).replace(/"/g, '""') + '"' : (v ?? '')).join(',')).join('\n'), 'text/csv'); }
   if (kind === 'sess') return save(`${base}.json`, ses.stringify(snapshot()), 'application/json');
   if (kind === 'rep') return save(`${base}.html`, reportHtml(), 'text/html');
@@ -547,6 +608,18 @@ async function download(kind, base) {
     save(`${base}.csv`, '﻿' + rows.map(r => r.map(v => /[",\n]/.test(String(v ?? '')) ? '"' + String(v).replace(/"/g, '""') + '"' : (v ?? '')).join(',')).join('\n'), 'text/csv');
   }
 }
+async function downloadTool(kind, base) {
+  if (kind === 'csv') return save(`${base}.csv`, tools.csvText(), 'text/csv');
+  if (kind === 'r') return save(`${base}.R`, `# Whiskers · ${new Date().toISOString().slice(0, 10)}\n# Needs whiskers.R next to this script (download it from the app: R script of any analysis, or the r/ folder of the site).\n` + tools.script(), 'text/plain');
+  const svgText = S.curSvg;
+  if (kind === 'svg') save(`${base}.svg`, svgText, 'image/svg+xml');
+  else if (kind === 'pdf') await savePdf(base, svgText);
+  else {
+    const url = URL.createObjectURL(new Blob([svgText], { type: 'image/svg+xml' })), img = new Image();
+    img.onload = () => { const k = +S.style.pngScale || 3, c = document.createElement('canvas'); c.width = img.width * k; c.height = img.height * k; const g = c.getContext('2d'); g.fillStyle = '#fff'; g.fillRect(0, 0, c.width, c.height); g.drawImage(img, 0, 0, c.width, c.height); c.toBlob(b => save(`${base}.png`, b, 'image/png')); URL.revokeObjectURL(url); };
+    img.src = url;
+  }
+}
 async function copy(id, btn) { try { await navigator.clipboard.writeText($(id).textContent); const o = btn.textContent; btn.textContent = t('copied'); setTimeout(() => btn.textContent = t('copy'), 1200); } catch {} }
 
 // ---------- wiring ----------
@@ -559,11 +632,17 @@ drop.addEventListener('drop', e => { const f = e.dataTransfer.files[0]; if (f) l
 $('usepaste').onclick = () => { showErr(''); try { setSheets([{ name: 'Pasted', data: parseDelimited($('paste').value) }], null); } catch (e) { showErr(t('err_load') + (e.message || e)); } };
 $('example').onclick = () => { showErr(''); setSheets([{ name: t('example_name'), data: exampleData() }], null); S.example = true; S.ylab = t('example_y'); renderForm(); $('analyze').scrollIntoView({ behavior: 'smooth' }); };
 $('run').onclick = () => runAnalysis();
-$('copyb').onclick = e => copy('brcode', e.target); $('copymethods').onclick = e => copy('methods', e.target); $('copyr').onclick = e => copy('rcode', e.target);
+$('tcopym').onclick = e => copy('tmethods', e.target); $('tcopyr').onclick = e => copy('trcode', e.target); $('copyb').onclick = e => copy('brcode', e.target); $('copymethods').onclick = e => copy('methods', e.target); $('copyr').onclick = e => copy('rcode', e.target);
 // tabs and tooltip
-$('charttabs').addEventListener('click', e => { const b = e.target.closest('[data-chart]'); if (b && S.last) { S.chart = b.dataset.chart; renderChartArea(); } });
-const tip = $('tip'); let hot = null;
-function setHot(g) { hot = g; const sv = $('plot').querySelector('svg'); if (sv) sv.querySelectorAll('[data-g]').forEach(n => n.classList.toggle('dim', g != null && n.dataset.g !== g)); }
+$('charttabs').addEventListener('click', e => { const b = e.target.closest('[data-chart]'); if (b && S.last) { S.chart = b.dataset.chart; renderChartArea(); if (!$('editor').hidden) renderEditor(); } });
+$('edundo').onclick = () => histGo(-1); $('edredo').onclick = () => histGo(1);
+document.addEventListener('keydown', e => {
+  if (!(e.ctrlKey || e.metaKey) || $('editor').hidden || !S.last) return; const k = e.key.toLowerCase(), tg = e.target;
+  if ((k !== 'z' && k !== 'y') || (tg && (tg.tagName === 'TEXTAREA' || (tg.tagName === 'INPUT' && ['text', 'number'].includes(tg.type))))) return;
+  e.preventDefault(); histGo(k === 'y' || e.shiftKey ? 1 : -1);
+});
+const tip = $('tip'); let hot = null, hotRoot = null;
+function setHot(g) { hot = g; const sv = (hotRoot || $('plot')).querySelector('svg'); if (sv) sv.querySelectorAll('[data-g]').forEach(n => n.classList.toggle('dim', g != null && n.dataset.g !== g)); }
 function hideTip() { tip.hidden = true; if (hot != null) setHot(null); }
 function showTip(el, e) {
   const lines = el.dataset.tip.split('\n'); tip.innerHTML = `<b>${esc(lines[0])}</b>` + lines.slice(1).map(l => `<span>${esc(l)}</span>`).join(''); tip.hidden = false;
@@ -572,11 +651,13 @@ function showTip(el, e) {
   tip.style.left = Math.max(8, x) + 'px'; tip.style.top = Math.max(8, y) + 'px';
   const g = el.dataset.g ?? null; if (g !== hot) setHot(g);
 }
-const plotEl = $('plot');
-['pointermove', 'pointerdown'].forEach(ev => plotEl.addEventListener(ev, e => { const el = e.target.closest && e.target.closest('[data-tip]'); if (el) showTip(el, e); else hideTip(); }));
-plotEl.addEventListener('pointerleave', hideTip);
+for (const plotEl of [$('plot'), $('tplot'), $('powerbox')]) {
+  ['pointermove', 'pointerdown'].forEach(ev => plotEl.addEventListener(ev, e => { const el = e.target.closest && e.target.closest('[data-tip]'); if (el) { hotRoot = el.closest('.plot') || plotEl; showTip(el, e); } else hideTip(); }));
+  plotEl.addEventListener('pointerleave', hideTip);
+}
 window.__whiskers = { S, runAnalysis };
 $('sessfile').onchange = async e => { const f = e.target.files[0]; if (f) { try { showErr(''); await restore(ses.parse(await f.text())); } catch (err) { showErr(t('sess_bad')); } } e.target.value = ''; };
+tools.init({ S, lang: () => lang, t, showErr, errText, saveFile: (n, d, ty) => save(n, d, ty), dlClick: k => k === 'link' ? shareLink() : k === 'repdf' ? printReport() : askDownload(k) });
 initFx();
 applyLang(); bootR();
 if (location.hash.startsWith('#s=')) ses.unpack(location.hash.slice(3)).then(o => restore(o)).catch(() => showErr(t('sess_bad')));

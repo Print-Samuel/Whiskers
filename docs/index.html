@@ -16,7 +16,7 @@
 <header class="nav">
   <a class="brand" href="#top"><img src="logo.svg" alt="" width="28" height="28"><span>Whiskers</span></a>
   <nav>
-    <a href="#analyze" data-i="nav_analyze"></a><a href="#guide" data-i="nav_guide"></a><a href="methods.html" data-i="nav_methods"></a><a href="#about" data-i="nav_about"></a>
+    <a href="#analyze" data-i="nav_analyze"></a><a href="#power" data-i="nav_power"></a><a href="#guide" data-i="nav_guide"></a><a href="methods.html" data-i="nav_methods"></a><a href="#about" data-i="nav_about"></a>
     <button id="lang" class="pill small" type="button"></button>
   </nav>
 </header>
@@ -97,7 +97,7 @@
       <div class="plot" id="plot"></div>
       <div class="side" id="side"></div>
     </div>
-    <aside class="editor" id="editor" hidden aria-label="Edit chart"><div class="edhead"><b data-i="ed_h"></b><button type="button" id="edclose" class="x" aria-label="Close">✕</button></div><div id="editbody"></div></aside>
+    <aside class="editor" id="editor" hidden aria-label="Edit chart"><div class="edhead"><b data-i="ed_h"></b><span class="edhist"><button type="button" id="edundo" class="x" disabled>↶</button><button type="button" id="edredo" class="x" disabled>↷</button></span><button type="button" id="edclose" class="x" aria-label="Close">✕</button></div><div id="editbody"></div></aside>
     </div>
     <p class="charthelp" id="charthelp"></p>
     <p class="note" id="lettersnote"></p>
@@ -112,6 +112,28 @@
     <h3 data-i="methods_h"></h3><div class="mono" id="methods"></div><button class="pill small" id="copymethods" type="button"></button>
     <h3 data-i="rcode_h"></h3><pre class="code" id="rcode"></pre><button class="pill small" id="copyr" type="button"></button>
   </div>
+
+  <div id="toolres" hidden>
+    <h2 data-i="s3"></h2><p class="toolkind" id="tkind"></p>
+    <div class="cards four" id="tcards"></div>
+    <div class="chartbar"><div class="opts" id="topts"></div></div>
+    <div class="resultcard" id="tcard"><div class="plot" id="tplot"></div><div class="side" id="tside"></div></div>
+    <div class="explain">
+      <h3 class="eh" data-i="explain_h"></h3>
+      <p class="headline" id="theadline"></p>
+      <div class="xgrid" id="txgrid"></div>
+    </div>
+    <div class="row dl" id="tdl"></div>
+    <div id="ttables"></div>
+    <div id="tnotes"></div>
+    <h3 data-i="methods_h"></h3><div class="mono" id="tmethods"></div><button class="pill small" id="tcopym" type="button" data-i="copy"></button>
+    <h3 data-i="rcode_h"></h3><pre class="code" id="trcode"></pre><button class="pill small" id="tcopyr" type="button" data-i="copy"></button>
+  </div>
+</section>
+
+<section id="power" class="work">
+  <h2 data-i="power_h"></h2><p class="note" data-i="power_s"></p>
+  <div id="powerbox"></div>
 </section>
 
 <section id="guide" class="guide">

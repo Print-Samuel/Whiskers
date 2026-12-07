@@ -14,7 +14,7 @@ const TX = {
   es: { subject: 'sujeto', prop: 'Proporción', cnt: 'recuento', of: 'de', row: 'fila', n: 'n', mean: 'media', median: 'mediana', q1: 'Q1', q3: 'Q3', whisk: 'bigotes', sd: 'DE', sem: 'EEM', ci: 'IC 95%', padj: 'p ajustado', diff: 'diferencia', resid: 'Residuo', theo: 'Cuantil teórico', cum: 'Proporción acumulada', dens: 'Densidad', cumTip: 'valores ≤', share: 'proporción', same: 'comparten letra', letter: 'Letra', shared: 'Comparte la letra con', none: 'ningún otro grupo', thisGroup: 'Este grupo', sig: 'significativo', ns: 'no significativo', theoX: 'Cuantiles teóricos', resX: 'Residuos', cell: 'combinación', maxd: 'pico en', hint: 'Pasa el ratón para ver el dato' },
   ca: { subject: 'subjecte', prop: 'Proporció', cnt: 'recompte', of: 'de', row: 'fila', n: 'n', mean: 'mitjana', median: 'mediana', q1: 'Q1', q3: 'Q3', whisk: 'bigotis', sd: 'DE', sem: 'EEM', ci: 'IC 95%', padj: 'p ajustat', diff: 'diferència', resid: 'Residu', theo: 'Quantil teòric', cum: 'Proporció acumulada', dens: 'Densitat', cumTip: 'valors ≤', share: 'proporció', same: 'comparteixen lletra', letter: 'Lletra', shared: 'Comparteix la lletra amb', none: 'cap altre grup', thisGroup: 'Aquest grup', sig: 'significatiu', ns: 'no significatiu', theoX: 'Quantils teòrics', resX: 'Residus', cell: 'combinació', maxd: 'pic en', hint: 'Passa el ratolí per a veure la dada' }
 };
-export const CHARTS = ['box', 'violin', 'bar', 'interval', 'density', 'ecdf', 'qq', 'heatmap', 'interaction', 'stack', 'props', 'r'];
+export const CHARTS = ['box', 'violin', 'bar', 'interval', 'density', 'ecdf', 'qq', 'heatmap', 'interaction', 'facet', 'stack', 'props', 'r'];
 
 const esc = s => String(s ?? '').replace(/[&<>"]/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]));
 const mean = a => a.reduce((s, x) => s + x, 0) / a.length;
@@ -53,7 +53,7 @@ export function drawChart(type, M, o) {
     ps.forEach(q => { let l = 0; while (lv[l] && lv[l].some(w => !(q.j < w.i || q.i > w.j))) l++; (lv[l] = lv[l] || []).push(q); q.l = l; });
     return { ps, levels: lv.length };
   })() : null;
-  const BZ = brk && brk.ps.length ? brk.levels * BSTEP + 10 : 0, H = ST.height + BZ, MT = 28 + BZ + (ST.title ? 26 : 0), PAL = PALS[ST.palette] || PALS.whiskers, PK = ST.psize / 4.2;
+  const BZ = brk && brk.ps.length ? brk.levels * BSTEP + 10 : 0, H = ST.height + BZ, MT = 28 + BZ + (ST.title ? 26 : 0), PAL0 = PALS[ST.palette] || PALS.whiskers, CK = M.cat ? M.cat.outcomes : M.groups.map(g => g.key), PAL = Array.from({ length: Math.max(PAL0.length, CK.length) }, (_, i) => (ST.colors && CK[i] != null && ST.colors[CK[i]]) || PAL0[i % PAL0.length]), PK = ST.psize / 4.2, gcol = g => (ST.colors && g && ST.colors[g.key]) || null;
   let clipped = false;
   const G = M.groups, k = G.length, longest = Math.min(22, Math.max(...G.map(g => g.name.length))), ROT = k > 5 || longest > 9, MB = ROT ? Math.round(24 + longest * ST.font * 0.6 * 0.58 + ST.font) : 70, pw = W - ML - MR, ph = H - MT - MB;
   const all = G.flatMap(g => g.vals), vmin = Math.min(...all), vmax = Math.max(...all);
@@ -81,7 +81,7 @@ export function drawChart(type, M, o) {
   const letterMark = (g, i, ytop) => g.letter && ST.letters && ST.marks === 'letters' ? `<text x="${bandX(i)}" y="${ytop - 8}" text-anchor="middle" font-size="${FS + 5}" font-weight="800" fill="#0a0a0a" ${tip([g.name, ...letterTip(g)], g.name)}>${esc(g.letter)}</text>` : '';
   const jitterPts = (g, i, sy, r = 4.2) => {
     if (!o.points) return ''; const rnd = seeded(7 + i * 131); let out = '';
-    g.vals.forEach((v, j) => { const x = bandX(i) + (M.paired ? 0 : (rnd() - 0.5) * bw * 0.42); out += `<circle class="pt" cx="${x.toFixed(1)}" cy="${sy(v).toFixed(1)}" r="${(r * PK).toFixed(1)}" fill="${ST.ptColor}" fill-opacity="${ST.popacity}" stroke="#fff" stroke-width="1" style="animation-delay:${(0.2 + (j % 30) * 0.02).toFixed(2)}s" ${tip([g.name, `${M.ylab}: ${fmt(v)}`, `${tx.row} ${g.rows[j]}`], g.name)}/>`; });
+    g.vals.forEach((v, j) => { const x = bandX(i) + (M.paired ? 0 : (rnd() - 0.5) * bw * 0.42); out += `<circle class="pt" cx="${x.toFixed(1)}" cy="${sy(v).toFixed(1)}" r="${(r * PK).toFixed(1)}" fill="${gcol(g) || ST.ptColor}" fill-opacity="${ST.popacity}" stroke="#fff" stroke-width="1" style="animation-delay:${(0.2 + (j % 30) * 0.02).toFixed(2)}s" ${tip([g.name, `${M.ylab}: ${fmt(v)}`, `${tx.row} ${g.rows[j]}`], g.name)}/>`; });
     return out;
   };
   const pairLines = sy => { if (!M.paired) return ''; const ids = [...new Set(G.flatMap(g => g.ids || []))]; let out = '<g class="pairs" fill="none" stroke="#9a9a9a" stroke-width="1.2" stroke-opacity=".75">';
@@ -102,7 +102,7 @@ export function drawChart(type, M, o) {
     s += pairLines(sy);
     G.forEach((g, i) => { const { f, lo, hi } = st[i], x = bandX(i), bwid = Math.min(46, bw * 0.55);
       s += `<g data-g="${esc(g.name)}"><line x1="${x}" x2="${x}" y1="${sy(lo)}" y2="${sy(hi)}" stroke="#222" stroke-width="1.5"/>` +
-        `<rect x="${x - bwid / 2}" y="${sy(f[3])}" width="${bwid}" height="${Math.max(1, sy(f[1]) - sy(f[3]))}" rx="3" fill="${ST.fill}" stroke="#222" stroke-width="1.5" ${tip([g.name, `n = ${g.n}`, `${tx.median}: ${fmt(f[2])}`, `${tx.q1}–${tx.q3}: ${fmt(f[1])} – ${fmt(f[3])}`, `${tx.whisk}: ${fmt(lo)} – ${fmt(hi)}`, `${tx.mean}: ${fmt(g.mean)}`], g.name)}/>` +
+        `<rect x="${x - bwid / 2}" y="${sy(f[3])}" width="${bwid}" height="${Math.max(1, sy(f[1]) - sy(f[3]))}" rx="3" fill="${gcol(g) || ST.fill}" fill-opacity="${gcol(g) ? 0.4 : 1}" stroke="#222" stroke-width="1.5" ${tip([g.name, `n = ${g.n}`, `${tx.median}: ${fmt(f[2])}`, `${tx.q1}–${tx.q3}: ${fmt(f[1])} – ${fmt(f[3])}`, `${tx.whisk}: ${fmt(lo)} – ${fmt(hi)}`, `${tx.mean}: ${fmt(g.mean)}`], g.name)}/>` +
         `<line x1="${x - bwid / 2}" x2="${x + bwid / 2}" y1="${sy(f[2])}" y2="${sy(f[2])}" stroke="#222" stroke-width="3" stroke-linecap="round"/></g>`;
       s += jitterPts(g, i, sy) + meanDiamond(g, i, sy) + letterMark(g, i, sy(Math.max(hi, ...(o.points ? g.vals : [hi])))); });
     s += brackets(sy, vmax);
@@ -112,7 +112,7 @@ export function drawChart(type, M, o) {
     s += pairLines(sy);
     G.forEach((g, i) => { const d = ds[i], x = bandX(i), f = fivenum(g.vals);
       if (d) { const w = bw * 0.45; const L = d.xs.map((v, j) => `${(x - w * d.ys[j] / mx).toFixed(1)},${sy(v).toFixed(1)}`), R = d.xs.map((v, j) => `${(x + w * d.ys[j] / mx).toFixed(1)},${sy(v).toFixed(1)}`).reverse();
-        s += `<polygon class="vio" points="${L.concat(R).join(' ')}" fill="${ST.fill}" stroke="#222" stroke-width="1.4" ${tip([g.name, `n = ${g.n}`, `${tx.median}: ${fmt(f[2])}`, `${tx.q1}–${tx.q3}: ${fmt(f[1])} – ${fmt(f[3])}`, `${tx.mean}: ${fmt(g.mean)}`], g.name)}/>`; }
+        s += `<polygon class="vio" points="${L.concat(R).join(' ')}" fill="${gcol(g) || ST.fill}" fill-opacity="${gcol(g) ? 0.4 : 1}" stroke="#222" stroke-width="1.4" ${tip([g.name, `n = ${g.n}`, `${tx.median}: ${fmt(f[2])}`, `${tx.q1}–${tx.q3}: ${fmt(f[1])} – ${fmt(f[3])}`, `${tx.mean}: ${fmt(g.mean)}`], g.name)}/>`; }
       s += `<line x1="${x}" x2="${x}" y1="${sy(f[1])}" y2="${sy(f[3])}" stroke="#222" stroke-width="4" stroke-linecap="round" opacity=".55"/>` + jitterPts(g, i, sy, 3.6) + meanDiamond(g, i, sy) + letterMark(g, i, sy(Math.max(...g.vals) + 0.1 * rng)); });
     s += brackets(sy, vmax + 0.1 * rng);
   } else if (type === 'bar' || type === 'interval') {
@@ -121,7 +121,7 @@ export function drawChart(type, M, o) {
     const [a, b] = rangePad(type === 'bar' ? Math.min(0, lo0) : lo0, hi0, true), sy = yAxis(type === 'bar' ? Math.min(0, a) : a, b, M.ylab); catAxis(); clipOpen();
     s += pairLines(sy);
     G.forEach((g, i) => { const x = bandX(i), [el, eh, en] = err(g), bwid = Math.min(56, bw * 0.6), tp = [g.name, `${tx.mean}: ${fmt(g.mean)}`, `${en}: ± ${fmt(el === eh ? el : (eh + el) / 2)}${en === tx.ci ? ` (${fmt(g.ciLo)} – ${fmt(g.ciHi)})` : ''}`, `${tx.sd}: ${fmt(g.sd)} · n = ${g.n}`];
-      if (type === 'bar') s += `<rect class="bar" x="${x - bwid / 2}" y="${Math.min(sy(g.mean), sy(0))}" width="${bwid}" height="${Math.abs(sy(0) - sy(g.mean))}" rx="3" fill="${ST.fill}" stroke="#222" stroke-width="1.5" ${tip(tp, g.name)}/>`;
+      if (type === 'bar') s += `<rect class="bar" x="${x - bwid / 2}" y="${Math.min(sy(g.mean), sy(0))}" width="${bwid}" height="${Math.abs(sy(0) - sy(g.mean))}" rx="3" fill="${gcol(g) || ST.fill}" fill-opacity="${gcol(g) ? 0.4 : 1}" stroke="#222" stroke-width="1.5" ${tip(tp, g.name)}/>`;
       s += jitterPts(g, i, sy, 3.8) + `<g stroke="#222" stroke-width="1.8"><line x1="${x}" x2="${x}" y1="${sy(g.mean - el)}" y2="${sy(g.mean + eh)}"/><line x1="${x - 8}" x2="${x + 8}" y1="${sy(g.mean - el)}" y2="${sy(g.mean - el)}"/><line x1="${x - 8}" x2="${x + 8}" y1="${sy(g.mean + eh)}" y2="${sy(g.mean + eh)}"/></g>`;
       s += `<circle cx="${x}" cy="${sy(g.mean)}" r="6" fill="${type === 'interval' ? '#fff' : '#222'}" stroke="#222" stroke-width="1.6" ${tip(tp, g.name)}/>` + letterMark(g, i, sy(Math.max(g.mean + eh, ...(o.points ? g.vals : [g.mean + eh])))); });
     s += brackets(sy, hi0);

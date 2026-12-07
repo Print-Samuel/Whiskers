@@ -7,7 +7,7 @@ export function start(onStatus = () => {}) {
     webR = new WebR({ baseUrl: new URL('./webr/', location.href).href, channelType: ChannelType.PostMessage });
     await webR.init();
     onStatus('sources');
-    for (const f of ['cld.R', 'stats.R', 'more.R', 'plots.R', 'json.R', 'api.R']) {
+    for (const f of ['cld.R', 'stats.R', 'more.R', 'tools.R', 'plots.R', 'json.R', 'api.R']) {
       const txt = await (await fetch(new URL('./r/' + f, location.href))).text();
       await webR.FS.writeFile('/tmp/' + f, new TextEncoder().encode(txt));
       await webR.evalRVoid(`source('/tmp/${f}')`);
@@ -50,4 +50,17 @@ export async function run(ds, opts) {
   if (opts.control) await bindVec('wh_control', 'chr', [opts.control]); else await webR.evalRVoid('wh_control <- NULL');
   const s = await webR.evalRString('wh_run(wh_g, wh_v, wh_f, wh_alpha, wh_test, wh_ylab, wh_xlab, FALSE, NULL, wh_control)');
   return JSON.parse(s);
+}
+
+// Extra tools (regression, dose-response, qPCR, survival, power). `vars` binds data vectors under wh_* names, `code` is a fixed R call built by the app
+// (never from user text), and the answer is JSON. NA is sent as null.
+export async function callTool(code, vars = {}) {
+  await start();
+  for (const [name, [kind, arr]] of Object.entries(vars)) {
+    if (!/^wh_[a-z0-9_]+$/.test(name)) throw new Error('bad variable name');
+    if (arr === null) { await webR.evalRVoid(`${name} <- NULL`); continue; }
+    if (kind === 'num') { const o = await new webR.RDouble(arr.map(v => (v === null || v === undefined || !Number.isFinite(v) ? null : v))); await webR.objs.globalEnv.bind(name, o); }
+    else await bindVec(name, 'chr', arr.map(String));
+  }
+  return JSON.parse(await webR.evalRString(code));
 }

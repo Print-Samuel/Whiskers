@@ -253,3 +253,30 @@ body.noscroll{overflow:hidden}
 .galcard:hover,.galcard:focus-visible{transform:translateY(-2px);border-color:#e8112d;box-shadow:0 8px 24px rgba(0,0,0,.08);outline:none}
 .galcard b{font-size:16px}.galcard span{font-size:13.5px;color:#444}.galcard em{font-size:12px;color:#777;font-style:normal;margin-top:auto}
 .galcard .tag{align-self:flex-start;background:#0a0a0a;color:#fff;font-size:11px;font-weight:700;border-radius:999px;padding:2px 10px;letter-spacing:.02em}
+
+/* ---- goal tabs, tool forms, power calculator ---- */
+.gtabs{display:flex;gap:6px;flex-wrap:wrap;margin:0 0 12px;padding:4px;background:#f1f1f3;border-radius:14px;width:fit-content;max-width:100%}
+.gtab{font:inherit;font-size:.9rem;font-weight:600;border:0;background:transparent;color:#444;padding:8px 16px;border-radius:10px;cursor:pointer;transition:background .18s,color .18s}
+.gtab:hover{background:#e6e6ea}.gtab.on{background:#111;color:#fff}.gtab:focus-visible{outline:2px solid #e8112d;outline-offset:2px}
+.tgrid{display:grid;grid-template-columns:repeat(auto-fit,minmax(150px,1fr));gap:10px}.tgrid label{display:flex;flex-direction:column;gap:4px;font-size:.84rem;color:#555}
+.tgrid select{width:100%;padding:9px 10px;border:1.5px solid #ccc;border-radius:10px;font-size:.92rem;background:#fff;text-overflow:ellipsis}
+.effgrid{display:grid;grid-template-columns:repeat(auto-fill,minmax(120px,1fr));gap:8px;margin-top:6px}.effgrid span{display:flex;align-items:center;justify-content:space-between;gap:6px;background:#f6f6f8;border-radius:10px;padding:5px 8px;font-size:.85rem}
+.effgrid b{overflow:hidden;text-overflow:ellipsis;white-space:nowrap;max-width:60%}.effgrid input{width:58px;padding:4px 6px;border:1.5px solid #ccc;border-radius:8px;font-size:.85rem;text-align:right}
+.advgrid label.wide{grid-column:1/-1}.advgrid input[type=text]{padding:8px 10px;border:1.5px solid #ccc;border-radius:10px;font-size:.92rem;width:100%;max-width:100%}
+.toolkind{margin:-6px 0 6px;color:var(--red);font-weight:700;font-size:.8rem;text-transform:uppercase;letter-spacing:.1em}
+.opts .tcol{display:flex;align-items:center;gap:6px;flex-wrap:wrap}.opts input[type=color]{width:28px;height:28px;padding:0;border:2px solid #fff;border-radius:50%;box-shadow:0 0 0 1px #ccc;cursor:pointer;background:none}
+.notelist{margin:6px 0 14px;padding-left:20px;color:#444;font-size:.92rem}.notelist li{margin:3px 0}
+#toolres h3{margin:26px 0 8px}#ttables .tablewrap table{font-size:.9rem}
+.work+.work{margin-top:0}#power{padding-top:30px}
+.pwform{background:#f6f6f8;border-radius:20px;padding:20px;display:grid;gap:16px}
+.pwrow{display:flex;flex-wrap:wrap;gap:16px 28px;align-items:flex-end}.pwrow label,.pwgrid label{display:flex;flex-direction:column;gap:5px;font-size:.88rem;font-weight:600;color:#222}
+.pwform select,.pwform input[type=text]{padding:10px 12px;border:1.5px solid #ccc;border-radius:10px;font-size:.95rem;background:#fff;min-width:0;width:100%}.pwform input:disabled{background:#ececef;color:#888}
+.pwgrid{display:grid;grid-template-columns:repeat(auto-fit,minmax(170px,1fr));gap:14px}.pwgrid small{font-weight:400;color:#666}
+.pwform .btn{justify-self:start}.pwplot{border:1px solid var(--line);border-radius:18px;margin:14px 0}
+#pw_out .headline{margin-top:20px}
+@media(max-width:760px){.gtabs{width:100%}.gtab{flex:1;padding:8px 8px;font-size:.84rem}.pwform{padding:14px}.effgrid{grid-template-columns:repeat(2,1fr)}}
+.ptable th.r-x,.ptable th.r-dose,.ptable th.r-time,.ptable th.r-sample,.ptable th.r-gene{background:#e3ecff}.ptable th.r-y,.ptable th.r-response,.ptable th.r-event,.ptable th.r-ct{background:#dff3e3}
+.ptable td.r-x,.ptable td.r-dose,.ptable td.r-time,.ptable td.r-sample,.ptable td.r-gene{background:#f3f7ff}.ptable td.r-y,.ptable td.r-response,.ptable td.r-event,.ptable td.r-ct{background:#f3fbf5}
+.edhist{display:inline-flex;gap:4px;margin-left:auto;margin-right:6px}.edhist .x{font-size:1rem}.edhist .x:disabled{opacity:.3;cursor:default}
+.gcols{display:flex;flex-wrap:wrap;gap:8px 12px;margin-bottom:8px}.gc{display:flex;align-items:center;gap:6px;font-size:.85rem;max-width:100%}.gc span{overflow:hidden;text-overflow:ellipsis;white-space:nowrap;max-width:110px}
+.gc input[type=color]{width:26px;height:26px;padding:0;border:2px solid #fff;border-radius:50%;box-shadow:0 0 0 1px #ccc;background:none;cursor:pointer}

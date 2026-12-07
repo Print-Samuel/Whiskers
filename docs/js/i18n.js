@@ -1,3 +1,4 @@
+import { trTpl } from './rmsg.js';
 export const T = {
 en: {
  nav_analyze: 'Analyze', nav_guide: 'Guide', nav_about: 'About',
@@ -175,7 +176,36 @@ en: {
  cta_gallery: "Example gallery",
  gal_h: "Example gallery",
  gal_s: "Pick one: it loads, runs and shows you the result. Real datasets come from R; the others are simulated.",
- gal_sim: "simulated data"
+ gal_sim: "simulated data",
+ gt_cmp: "Compare groups",
+ gt_rel: "Relationships & curves",
+ gt_spec: "Specialised",
+ goal_reg: "Relationship between two measurements",
+ goal_reg_d: "Regression and correlation: does y change with x? Optionally one line per group, with a test of whether the slopes differ.",
+ goal_dose: "Dose-response curve (EC50)",
+ goal_dose_d: "Fits a four-parameter sigmoid curve and gives the EC50 with its confidence interval. Several curves can be compared.",
+ goal_qpcr: "qPCR gene expression (ΔΔCt)",
+ goal_qpcr_d: "Fold change against a control, normalised to reference genes, with statistics on the ΔCt values and correction for many genes.",
+ goal_surv: "Survival (Kaplan–Meier)",
+ goal_surv_d: "Survival curves with censoring, median survival and a log-rank test between groups.",
+ role_x: "x",
+ role_y: "y",
+ role_dose: "dose",
+ role_response: "response",
+ role_time: "time",
+ role_event: "event",
+ role_sample: "sample",
+ role_gene: "gene",
+ role_ct: "Ct",
+ nav_power: "Sample size",
+ power_h: "How many samples do I need?",
+ power_s: "Power and sample-size calculator: work out the sample size, the power or the smallest effect you can detect, before you start the experiment.",
+ ed_undo: "Undo (Ctrl+Z)",
+ ed_redo: "Redo (Ctrl+Shift+Z)",
+ ed_gcolors: "Colour per group",
+ ed_gcreset: "Reset colours",
+ ch_facet: "Panels (one per level)",
+ help_facet: "One panel for each level of the second factor, so every combination is seen at a glance. Bars are means with SEM and each dot is one measurement."
 },
 es: {
  nav_analyze: 'Analizar', nav_guide: 'Guía', nav_about: 'Acerca de',
@@ -353,7 +383,36 @@ es: {
  cta_gallery: "Galería de ejemplos",
  gal_h: "Galería de ejemplos",
  gal_s: "Elige uno: se carga, se analiza y te muestra el resultado. Los datos reales vienen de R; el resto son simulados.",
- gal_sim: "datos simulados"
+ gal_sim: "datos simulados",
+ gt_cmp: "Comparar grupos",
+ gt_rel: "Relaciones y curvas",
+ gt_spec: "Especializados",
+ goal_reg: "Relación entre dos medidas",
+ goal_reg_d: "Regresión y correlación: ¿cambia y con x? Opcionalmente una recta por grupo, con una prueba de si las pendientes difieren.",
+ goal_dose: "Curva dosis-respuesta (EC50)",
+ goal_dose_d: "Ajusta una curva sigmoide de cuatro parámetros y da la EC50 con su intervalo de confianza. Se pueden comparar varias curvas.",
+ goal_qpcr: "Expresión génica por qPCR (ΔΔCt)",
+ goal_qpcr_d: "Cambio respecto a un control, normalizado con genes de referencia, con estadística sobre los ΔCt y corrección por muchos genes.",
+ goal_surv: "Supervivencia (Kaplan–Meier)",
+ goal_surv_d: "Curvas de supervivencia con censura, mediana de supervivencia y prueba log-rank entre grupos.",
+ role_x: "x",
+ role_y: "y",
+ role_dose: "dosis",
+ role_response: "respuesta",
+ role_time: "tiempo",
+ role_event: "evento",
+ role_sample: "muestra",
+ role_gene: "gen",
+ role_ct: "Ct",
+ nav_power: "Tamaño de muestra",
+ power_h: "¿Cuántas muestras necesito?",
+ power_s: "Calculadora de potencia y tamaño de muestra: calcula el tamaño de muestra, la potencia o el menor efecto detectable antes de empezar el experimento.",
+ ed_undo: "Deshacer (Ctrl+Z)",
+ ed_redo: "Rehacer (Ctrl+Mayús+Z)",
+ ed_gcolors: "Color por grupo",
+ ed_gcreset: "Restablecer colores",
+ ch_facet: "Paneles (uno por nivel)",
+ help_facet: "Un panel por cada nivel del segundo factor, para ver todas las combinaciones de un vistazo. Las barras son medias con EEM y cada punto es una medida."
 },
 ca: {
  nav_analyze: "Analitzar",
@@ -720,7 +779,36 @@ ca: {
  cta_gallery: "Galeria d'exemples",
  gal_h: "Galeria d'exemples",
  gal_s: "Tria'n un: es carrega, s'analitza i et mostra el resultat. Les dades reals vénen d'R; la resta són simulades.",
- gal_sim: "dades simulades"
+ gal_sim: "dades simulades",
+ gt_cmp: "Comparar grups",
+ gt_rel: "Relacions i corbes",
+ gt_spec: "Especialitzats",
+ goal_reg: "Relació entre dues mesures",
+ goal_reg_d: "Regressió i correlació: canvia y amb x? Opcionalment una recta per grup, amb una prova de si els pendents difereixen.",
+ goal_dose: "Corba dosi-resposta (EC50)",
+ goal_dose_d: "Ajusta una corba sigmoide de quatre paràmetres i dóna l'EC50 amb el seu interval de confiança. Es poden comparar diverses corbes.",
+ goal_qpcr: "Expressió gènica per qPCR (ΔΔCt)",
+ goal_qpcr_d: "Canvi respecte a un control, normalitzat amb gens de referència, amb estadística sobre els ΔCt i correcció per molts gens.",
+ goal_surv: "Supervivència (Kaplan–Meier)",
+ goal_surv_d: "Corbes de supervivència amb censura, mediana de supervivència i prova log-rank entre grups.",
+ role_x: "x",
+ role_y: "y",
+ role_dose: "dosi",
+ role_response: "resposta",
+ role_time: "temps",
+ role_event: "esdeveniment",
+ role_sample: "mostra",
+ role_gene: "gen",
+ role_ct: "Ct",
+ nav_power: "Mida de mostra",
+ power_h: "Quantes mostres necessito?",
+ power_s: "Calculadora de potència i mida de mostra: calcula la mida de mostra, la potència o el menor efecte detectable abans de començar l'experiment.",
+ ed_undo: "Desfer (Ctrl+Z)",
+ ed_redo: "Refer (Ctrl+Maj+Z)",
+ ed_gcolors: "Color per grup",
+ ed_gcreset: "Restablir colors",
+ ch_facet: "Panells (un per nivell)",
+ help_facet: "Un panell per cada nivell del segon factor, per veure totes les combinacions d'un cop d'ull. Les barres són mitjanes amb EEM i cada punt és una mesura."
 }
 };
 
@@ -829,6 +917,7 @@ export function trR(str, lang) {
   if ((lang !== 'es' && lang !== 'ca') || str == null) return str;
   const s = String(str), D = lang === 'ca' ? NAMES_CA : NAMES;
   if (D[s]) return D[s];
+  const tp = trTpl(s, lang); if (tp) return tp;
   let m;
   if ((m = s.match(/^(\d+) value\(s\) in '.*' are not numbers and were left out\.$/))) return lang === 'ca' ? `${m[1]} valor(s) no són números i s'han deixat fora.` : `${m[1]} valor(es) no son números y se dejaron fuera.`;
   if ((m = s.match(/^Every group needs at least 2 observations \(too few in: (.*)\)\.$/))) return lang === 'ca' ? `Cada grup necessita almenys 2 observacions (massa poques en: ${m[1]}).` : `Cada grupo necesita al menos 2 observaciones (muy pocas en: ${m[1]}).`;

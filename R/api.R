@@ -53,3 +53,12 @@ wh_run_batch <- function(g, v, n, cols, alpha = 0.05, test = "auto") {
   res <- batch_compare(d, "g", cols, alpha, test)
   wh_json(list(kind = "batch", table = res, r_version = R.version.string))
 }
+
+# ---- Relationships, curves, qPCR, survival, power (cores live in tools.R) ----
+wh_regress <- function(x, y, g = NULL, alpha = 0.05, deg = 1) { out <- wh_regress_core(x, y, g, alpha, deg); out$r_version <- R.version.string; wh_json(out) }
+wh_dose <- function(x, y, g = NULL, alpha = 0.05, fixTop = NA, fixBot = NA, ref = NULL) { out <- wh_dose_core(x, y, g, alpha, fixTop, fixBot, ref); out$r_version <- R.version.string; wh_json(out) }
+wh_qpcr <- function(sample, group, gene, ct, refs, control, eff = NULL, alpha = 0.05, cutoff = NA, test = "auto") {
+  out <- wh_qpcr_core(sample, group, gene, ct, refs, control, eff, alpha, cutoff, test); out$r_version <- R.version.string; wh_json(out)
+}
+wh_survival <- function(time, event, g = NULL, alpha = 0.05, ref = NULL) { out <- wh_survival_core(time, event, g, alpha, ref); out$r_version <- R.version.string; wh_json(out) }
+wh_power <- function(kind, n = NA, power = NA, effect = NA, alpha = 0.05, k = 2, sides = 2, p1 = NA, p2 = NA) { out <- wh_power_core(kind, n, power, effect, alpha, k, sides, p1, p2); out$r_version <- R.version.string; wh_json(out) }

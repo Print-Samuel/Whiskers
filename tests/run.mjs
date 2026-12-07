@@ -2,7 +2,7 @@ import { WebR } from 'webr';
 import fs from 'fs';
 const webR = new WebR({ interactive: false });
 await webR.init();
-for (const f of ['cld.R', 'stats.R', 'more.R', 'plots.R', 'json.R', 'api.R']) { await webR.FS.writeFile('/tmp/' + f, new TextEncoder().encode(fs.readFileSync('R/' + f, 'utf8'))); await webR.evalRVoid(`source('/tmp/${f}')`); }
+for (const f of ['cld.R', 'stats.R', 'more.R', 'tools.R', 'plots.R', 'json.R', 'api.R']) { await webR.FS.writeFile('/tmp/' + f, new TextEncoder().encode(fs.readFileSync('R/' + f, 'utf8'))); await webR.evalRVoid(`source('/tmp/${f}')`); }
 let pass = 0, fail = 0;
 async function t(name, code) {
   try { const r = await webR.evalRString(`tryCatch({ ${code} }, error = function(e) paste('ERR:', conditionMessage(e)))`); if (r === 'OK') { pass++; console.log('PASS', name); } else { fail++; console.log('FAIL', name, '->', r); } }

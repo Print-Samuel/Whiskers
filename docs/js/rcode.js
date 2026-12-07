@@ -24,7 +24,10 @@ export function loadCode(st, lang = 'en') {
     s = `${read}\nlong <- data.frame(group = datos[[${q(info.names[layout.group])}]], value = suppressWarnings(as.numeric(datos[[${q(info.names[layout.value])}]])))`;
     if (layout.factor2 != null) s = s.replace('data.frame(', 'data.frame(factor2 = datos[[' + q(info.names[layout.factor2]) + ']], ');
     if (kind === 'paired') s = s.replace('data.frame(', 'data.frame(id = datos[[' + q(info.names[layout.id]) + ']], ');
+    const unitOn = layout.unit != null && kind !== 'paired';
+    if (unitOn) s = s.replace('data.frame(', 'data.frame(unit = datos[[' + q(info.names[layout.unit]) + ']], ');
     s += `\nlong <- long[!is.na(long$value) & !is.na(long$group), ]`;
+    if (unitOn) s += `\nlong <- collapse_units(long, "value", "group", "unit"${layout.factor2 != null ? ', group2 = "factor2"' : ''})   ${pick(lang, '# mean per experimental unit: the units, not the measurements, are the replicates', '# media por unidad experimental: las réplicas son las unidades, no las medidas', '# mitjana per unitat experimental: les rèpliques són les unitats, no les mesures')}`;
   }
   if (opts && opts.trans && opts.trans !== 'none') s += `\nlong$value <- ${RT[opts.trans].replace('%', 'long$value')}   ${pick(lang, '# transformation', '# transformación', '# transformació')}\nlong <- long[is.finite(long$value), ]`;
   if (opts && opts.dropOut && kind !== 'paired') s += `\nlong <- drop_outliers(long, "value", "group"${kind === 'two' ? ', group2 = "factor2"' : ''})   ${pick(lang, '# removes values beyond 1.5 x IQR from the box (per group)', '# quita valores a más de 1,5 x RIC de la caja (por grupo)', '# lleva valors a més d\'1,5 x RIQ de la caixa (per grup)')}`;
