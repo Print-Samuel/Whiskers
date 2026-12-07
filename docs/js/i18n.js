@@ -170,7 +170,12 @@ en: {
  rep_title: "Analysis report",
  rep_checks: "Checks and test",
  rep_tables: "Tables",
- rep_made: "Made with Whiskers: statistics in your browser, with R. Check the assumptions and the choices before you cite a result."
+ rep_made: "Made with Whiskers: statistics in your browser, with R. Check the assumptions and the choices before you cite a result.",
+ nav_methods: "Methods",
+ cta_gallery: "Example gallery",
+ gal_h: "Example gallery",
+ gal_s: "Pick one: it loads, runs and shows you the result. Real datasets come from R; the others are simulated.",
+ gal_sim: "simulated data"
 },
 es: {
  nav_analyze: 'Analizar', nav_guide: 'Guía', nav_about: 'Acerca de',
@@ -343,7 +348,12 @@ es: {
  rep_title: "Informe del análisis",
  rep_checks: "Comprobaciones y test",
  rep_tables: "Tablas",
- rep_made: "Hecho con Whiskers: estadística en tu navegador, con R. Revisa los supuestos y las decisiones antes de citar un resultado."
+ rep_made: "Hecho con Whiskers: estadística en tu navegador, con R. Revisa los supuestos y las decisiones antes de citar un resultado.",
+ nav_methods: "Métodos",
+ cta_gallery: "Galería de ejemplos",
+ gal_h: "Galería de ejemplos",
+ gal_s: "Elige uno: se carga, se analiza y te muestra el resultado. Los datos reales vienen de R; el resto son simulados.",
+ gal_sim: "datos simulados"
 },
 ca: {
 }

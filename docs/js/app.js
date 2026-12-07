@@ -8,6 +8,7 @@ import { drawChart, CHARTS, PALS, DEFAULT_STYLE } from './charts.js';
 import { validate } from './checks.js';
 import { prepare, TRANS, tLabel } from './prep.js';
 import * as ses from './session.js';
+import { EXAMPLES } from './examples.js';
 
 const $ = id => document.getElementById(id);
 const esc = s => String(s ?? '').replace(/[&<>"]/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]));
@@ -28,6 +29,7 @@ function applyLang() {
   if (S.info) { renderForm(); renderPreview(); }
   if (S.last && S.example) runAnalysis(); else if (S.last) renderResults();
   if (S.batch) renderBatch();
+  if (!$('gallery').hidden) renderGallery();
 }
 function setR(state, msg) {
   rState = state; const el = $('rstatus');
@@ -206,6 +208,26 @@ function renderChecks(ds) {
   el.innerHTML = list.map(c => `<div class="alert ${c.level === 'error' ? 'error' : c.level}" role="alert"><b>${c.level === 'error' ? '⛔' : c.level === 'warn' ? '⚠' : 'ℹ'}</b><span>${esc(c.text)}</span></div>`).join('');
   $('run').disabled = bad; $('run').title = bad ? t('run_blocked') : '';
   const rd = $('ready'); rd.hidden = bad || !ds || !ds.n; if (!rd.hidden) rd.textContent = '✓ ' + t('ready').replace('{n}', ds.n).replace('{k}', ds.groups.length * (ds.factor2 ? new Set(ds.factor2).size : 1));
+}
+
+// ---------- example gallery ----------
+const pick3 = o => o[lang] || o.en;
+function renderGallery() {
+  $('galgrid').innerHTML = EXAMPLES.map(e => `<button type="button" class="galcard" data-ex="${e.id}"><span class="tag">${esc(pick3(e.tag))}</span><b>${esc(pick3(e.title))}</b><span>${esc(pick3(e.desc))}</span><em>${esc(e.src === 'simulated' ? t('gal_sim') : e.src)}</em></button>`).join('');
+  document.querySelectorAll('#galgrid [data-ex]').forEach(b => b.onclick = () => { closeGallery(); loadExample(EXAMPLES.find(e => e.id === b.dataset.ex)); });
+}
+function openGallery() { renderGallery(); $('gallery').hidden = false; const f = $('galgrid').querySelector('button'); if (f) f.focus(); }
+function closeGallery() { $('gallery').hidden = true; }
+async function loadExample(ex) {
+  showErr(''); setSheets([{ name: ex.id, data: ex.rows }], null); S.example = false; S.file = null;
+  const nm = S.info.names, ix = n => nm.indexOf(n), a = ex.set; S.goal = ex.goal; S.control = null; S.trans = 'none'; S.dropOut = false;
+  if (ex.goal === 'one') S.layout = { mode: 'long', group: ix(a.group), value: ix(a.value), factor2: null };
+  else if (ex.goal === 'two') S.layout = { mode: 'long', group: ix(a.group), value: ix(a.value), factor2: ix(a.factor2) };
+  else if (ex.goal === 'paired') S.layout = { mode: 'wide', paired: true, cols: a.cols.map(ix), idCol: ix(a.id) };
+  else if (ex.goal === 'cat') S.layout = { mode: 'cat', group: ix(a.group), outcome: ix(a.outcome), count: a.count ? ix(a.count) : null };
+  else if (ex.goal === 'batch') S.layout = { mode: 'batch', group: ix(a.group), cols: a.cols.map(ix) };
+  if (a.control) S.control = a.control; if (a.trans) S.trans = a.trans; S.ylab = a.ylab || (a.value || 'Value');
+  renderForm(); renderPreview(); await runAnalysis();
 }
 
 // ---------- save / reopen / share ----------
@@ -470,7 +492,7 @@ $('fsbtn').onclick = () => fullscreen(true); $('fsclose').onclick = () => fullsc
 $('zin').onclick = () => setZoom(zoom * 1.25); $('zout').onclick = () => setZoom(zoom / 1.25); $('zfit').onclick = () => setZoom(1);
 $('plot').addEventListener('dblclick', () => fullscreen());
 $('plot').addEventListener('wheel', e => { if ($('resultcard').classList.contains('full') && (e.ctrlKey || e.metaKey)) { e.preventDefault(); setZoom(zoom * (e.deltaY < 0 ? 1.1 : 1 / 1.1)); } }, { passive: false });
-document.addEventListener('keydown', e => { if (e.key === 'Escape') { if (!$('dlmodal').hidden) closeDl(); else if ($('resultcard').classList.contains('full')) fullscreen(false); } });
+document.addEventListener('keydown', e => { if (e.key === 'Escape') { if (!$('gallery').hidden) closeGallery(); else if (!$('dlmodal').hidden) closeDl(); else if ($('resultcard').classList.contains('full')) fullscreen(false); } });
 
 // ---------- downloads ----------
 function save(name, data, type) { const a = document.createElement('a'); a.href = URL.createObjectURL(new Blob([data], { type })); a.download = name; document.body.appendChild(a); a.click(); a.remove(); setTimeout(() => URL.revokeObjectURL(a.href), 2000); }
@@ -486,7 +508,7 @@ function askDownload(kind) {
   $('dlmodal').hidden = false; $('dlname').focus(); $('dlname').select();
 }
 function closeDl() { $('dlmodal').hidden = true; dlKind = null; }
-$('dlcancel').onclick = closeDl;
+$('dlcancel').onclick = closeDl; $('opengal').onclick = openGallery; $('galclose').onclick = closeGallery; $('gallery').addEventListener('mousedown', e => { if (e.target.id === 'gallery') closeGallery(); });
 $('dlmodal').addEventListener('mousedown', e => { if (e.target.id === 'dlmodal') closeDl(); });
 $('dlname').addEventListener('keydown', e => { if (e.key === 'Enter') { e.preventDefault(); $('dlok').click(); } });
 $('dlok').onclick = () => { if (!dlKind) return; const k = dlKind, n = cleanName($('dlname').value, k); if (k === 'png') S.style.pngScale = +$('dlscale').value; closeDl(); download(k, n); };

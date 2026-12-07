@@ -135,6 +135,14 @@ try:
         check('the restored figure is identical', pg3.evaluate("document.querySelector('#plot svg').outerHTML").replace('animation-delay', '') == svg0.replace('animation-delay', '') or pg3.locator('#plot svg .pt').count() == pg.locator('#plot svg .pt').count())
         pg2.close(); pg3.close()
         pg2 = ctx.new_page(); pg2.goto('http://localhost:8767/#s=garbage'); pg2.wait_for_selector('#err:not([hidden])', timeout=30000); check('a broken link shows a readable error', 'not a Whiskers session' in pg2.inner_text('#err')); pg2.close()
+        # ---- example gallery: every example loads, runs and shows the expected method
+        expect = {'plant': ['One-way ANOVA'], 'plant_ctrl': ['Dunnett'], 'tooth': ['Two-way ANOVA'], 'insects': ['sqrt('], 'sleep': ['Wilcoxon signed-rank'], 'germ': ['chi-square'], 'unequal': ['Welch one-way ANOVA', 'Games-Howell'], 'genes': ['6 measurements']}
+        for ex_id, words in expect.items():
+            n0 = pg.evaluate('window.__whiskers.S.runs || 0'); pg.click('#opengal'); pg.click(f'#galgrid [data-ex={ex_id}]')
+            pg.wait_for_function(f'(window.__whiskers.S.runs || 0) > {n0}', timeout=90000); pg.wait_for_timeout(300)
+            txt = pg.inner_text('#fourchecks') + pg.inner_text('#plot') + pg.inner_text('#bheadline') + pg.inner_text('#tables')
+            check(f'gallery: {ex_id} shows {words}', all(w.lower() in txt.lower() for w in words), txt[:200])
+        pg.click('#opengal'); pg.keyboard.press('Escape'); check('gallery closes with Escape', pg.is_hidden('#gallery'))
         check('no uncaught page errors', not errs, errs)
         b.close()
 finally: srv.terminate()
