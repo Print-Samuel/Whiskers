@@ -11,7 +11,7 @@ Load your Excel or CSV data (or paste cells), say what you want to check, and ge
 - **Transformations** (log, sqrt, arcsine-sqrt…) and **outlier flags** (never silent, excluded only if you ask).
 - **Plain-language explanation** of your result, with effect sizes (η², ε², d<sub>z</sub>, Kendall's W, Cramér's V).
 - **Twelve interactive charts**, significance **brackets with stars** as an alternative to letters, an editor, journal size presets (Nature, Cell, PNAS), full screen, and named downloads: SVG, PNG, **vector PDF**, CSV, `whiskers.R`, R Markdown, **HTML/printable report**, **session file** and **shareable link**.
-- **Example gallery** (R datasets PlantGrowth, ToothGrowth, InsectSprays, sleep, plus simulated cases) and a **Methods and references** page.
+- **Example gallery** (R datasets PlantGrowth, ToothGrowth, InsectSprays, sleep, plus simulated cases for growth curves, dose-response, qPCR and survival) and a **Methods and references** page covering every method.
 - **Installable** (PWA): the page, gallery and methods open offline after the first visit. Running an analysis offline depends on the browser keeping WebR's start-up files and is not guaranteed.
 
 ## Run it
@@ -33,6 +33,7 @@ Publish with GitHub Pages: Settings → Pages → branch `main`, folder `/docs`.
 - `python3 tests/e2e_v1.py` — V1.0 features: Dunnett, paired, categorical, batch, brackets, journal presets, PDF, session files, share links, reports, gallery, Valencian leak scan, offline shell.
 - `python3 tests/audit/stats_audit.py` — cross-checks every test, post-hoc and assumption check against scipy / statsmodels / scikit-posthocs on random data.
 - `python3 tests/audit/ui_audit.py` — every dataset type × test × chart × language; `node tests/audit/repro.mjs` (and `python3 tests/audit/repro_gallery.py && node tests/audit/repro_gallery.mjs` for the gallery) run the generated R code in WebR to confirm it reproduces the web results.
+- `python3 tests/audit/dump_tools.py && node tests/audit/repro_tools.mjs` — the exported R script of each tool example gives the same numbers as the app.
 - `python3 tests/audit/editor_audit.py` — every editor option on every chart, downloads, tooltips and mobile layout.
 - `python3 tests/cross_browser.py firefox|webkit` — smoke tests in Firefox and WebKit.
 

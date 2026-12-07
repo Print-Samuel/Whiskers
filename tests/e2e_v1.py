@@ -136,11 +136,11 @@ try:
         pg2.close(); pg3.close()
         pg2 = ctx.new_page(); pg2.goto('http://localhost:8767/#s=garbage'); pg2.wait_for_selector('#err:not([hidden])', timeout=30000); check('a broken link shows a readable error', 'not a Whiskers session' in pg2.inner_text('#err')); pg2.close()
         # ---- example gallery: every example loads, runs and shows the expected method
-        expect = {'plant': ['One-way ANOVA'], 'plant_ctrl': ['Dunnett'], 'tooth': ['Two-way ANOVA'], 'insects': ['sqrt('], 'sleep': ['Wilcoxon signed-rank'], 'germ': ['chi-square'], 'unequal': ['Welch one-way ANOVA', 'Games-Howell'], 'genes': ['6 measurements']}
+        expect = {'plant': ['One-way ANOVA'], 'plant_ctrl': ['Dunnett'], 'tooth': ['Two-way ANOVA'], 'insects': ['sqrt('], 'sleep': ['Wilcoxon signed-rank'], 'germ': ['chi-square'], 'unequal': ['Welch one-way ANOVA', 'Games-Howell'], 'genes': ['6 measurements'], 'growth': ['slopes differ', 'ancova'.replace('ancova','interaction')], 'dose': ['EC50', 'profile likelihood'], 'qpcr': ['reference: ACT2, UBQ10', 'BH'], 'surv': ['log-rank', 'median survival']}
         for ex_id, words in expect.items():
             n0 = pg.evaluate('window.__whiskers.S.runs || 0'); pg.click('#opengal'); pg.click(f'#galgrid [data-ex={ex_id}]')
             pg.wait_for_function(f'(window.__whiskers.S.runs || 0) > {n0}', timeout=90000); pg.wait_for_timeout(300)
-            txt = pg.inner_text('#fourchecks') + pg.inner_text('#plot') + pg.inner_text('#bheadline') + pg.inner_text('#tables')
+            txt = pg.inner_text('#fourchecks') + pg.inner_text('#plot') + pg.inner_text('#bheadline') + pg.inner_text('#tables') + pg.inner_text('#toolres')
             check(f'gallery: {ex_id} shows {words}', all(w.lower() in txt.lower() for w in words), txt[:200])
         pg.click('#opengal'); pg.keyboard.press('Escape'); check('gallery closes with Escape', pg.is_hidden('#gallery'))
         # ---- Valencian: whole UI, every example, no Spanish leaking through
@@ -148,7 +148,7 @@ try:
         check('ca: html lang and toggle label', pg.evaluate('document.documentElement.lang') == 'ca' and pg.inner_text('#lang').strip() == 'EN')
         SPAN = re.compile(r"(?<![-\w])\b(los|las|tus|elige|pero|porque|resultados|columna de grupos|cada grupo|diferencia entre|muestras|según|sobre los)\b", re.I)
         txt0 = pg.inner_text('body'); check('ca: static page has no Spanish words', not SPAN.search(txt0), SPAN.search(txt0) and SPAN.search(txt0).group(0))
-        for ex_id in ['plant', 'plant_ctrl', 'tooth', 'sleep', 'germ', 'unequal', 'genes']:
+        for ex_id in ['plant', 'plant_ctrl', 'tooth', 'sleep', 'germ', 'unequal', 'genes', 'growth', 'dose', 'qpcr', 'surv']:
             n0 = pg.evaluate('window.__whiskers.S.runs || 0'); pg.click('#opengal'); pg.click(f'#galgrid [data-ex={ex_id}]')
             pg.wait_for_function(f'(window.__whiskers.S.runs || 0) > {n0}', timeout=90000); pg.wait_for_timeout(1800)
             full = pg.inner_text('#analyze') if pg.locator('#analyze').count() else pg.inner_text('body')
@@ -159,7 +159,7 @@ try:
         pg.reload(); pg.wait_for_timeout(1500)
         ctx.set_offline(True)
         pg.reload(); pg.wait_for_selector('#opengal', timeout=15000)
-        pg.click('#opengal'); check('offline: page and example gallery load with no network', pg.locator('#galgrid [data-ex]').count() == 8)
+        pg.click('#opengal'); check('offline: page and example gallery load with no network', pg.locator('#galgrid [data-ex]').count() == 12)
         pg.keyboard.press('Escape')
         pg.goto('http://localhost:8767/methods.html'); check('offline: methods page loads', 'Methods' in pg.title() or pg.locator('h1').count() > 0)
         ctx.set_offline(False); pg.goto('http://localhost:8767/')

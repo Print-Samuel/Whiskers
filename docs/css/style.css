@@ -69,7 +69,7 @@ body{overflow-x:clip}
 @keyframes float{50%{margin-top:-26px}}
 .herogrid{display:grid;grid-template-columns:minmax(0,1.3fr) minmax(0,.7fr);gap:28px;align-items:center}
 .herogrid h1{overflow-wrap:break-word;hyphens:manual}.heroviz{position:relative;z-index:1;min-width:0}
-.hero h1 .line{display:inline-block;animation:rise .9s cubic-bezier(.2,.8,.2,1) both}.hero h1 .red{animation-delay:.15s}
+.hero h1 .line{display:inline-block;max-width:100%;animation:rise .9s cubic-bezier(.2,.8,.2,1) both}.hero h1 .red{animation-delay:.15s}
 .grad{padding-right:.08em;background:linear-gradient(100deg,var(--red),#ff6a3d 55%,var(--red));background-size:200% 100%;-webkit-background-clip:text;background-clip:text;color:transparent;animation:rise .9s .15s cubic-bezier(.2,.8,.2,1) both,shine 5s linear infinite}
 @keyframes shine{to{background-position:-200% 0}}
 @keyframes rise{from{opacity:0;transform:translateY(34px)}to{opacity:1;transform:none}}

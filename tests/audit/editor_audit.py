@@ -12,8 +12,8 @@ problems=[]
 def P(m): 
     if m not in problems: problems.append(m)
 CHK="""(()=>{const sv=document.querySelector('#plot svg');if(!sv)return {none:1};const s=new XMLSerializer().serializeToString(sv);const d=new DOMParser().parseFromString(s,'image/svg+xml');
-const sb=sv.getBoundingClientRect();let out=0;sv.querySelectorAll('text,circle,rect').forEach(e=>{const b=e.getBoundingClientRect();if(!b.width&&!b.height)return;if(e.closest('[clip-path]'))return;if(b.left<sb.left-2||b.top<sb.top-2||b.right>sb.right+2||b.bottom>sb.bottom+2)out++});
-return {xml:d.querySelector('parsererror')?1:0,bad:/NaN|undefined|Infinity/.test(s),n:sv.querySelectorAll('[data-tip]').length,out,len:s.length,txt:[...sv.querySelectorAll('text')].map(t=>t.textContent).join('|')}})()"""
+const sb=sv.getBoundingClientRect();let out=0,who='';sv.querySelectorAll('text,circle,rect').forEach(e=>{const b=e.getBoundingClientRect();if(!b.width&&!b.height)return;if(e.closest('[clip-path]'))return;if(b.left<sb.left-2||b.top<sb.top-2||b.right>sb.right+2||b.bottom>sb.bottom+2){out++;who=who||(e.tagName+':'+(e.textContent||'').slice(0,40)+' '+Math.round(b.left-sb.left)+','+Math.round(b.right-sb.right))}});
+return {who,xml:d.querySelector('parsererror')?1:0,bad:/NaN|undefined|Infinity/.test(s),n:sv.querySelectorAll('[data-tip]').length,out,len:s.length,txt:[...sv.querySelectorAll('text')].map(t=>t.textContent).join('|')}})()"""
 with sync_playwright() as p:
     b=p.chromium.launch(); ctx=b.new_context(accept_downloads=True,locale='en-US',viewport={'width':1280,'height':900}); pg=ctx.new_page()
     errs=[]; pg.on('pageerror',lambda e:errs.append(str(e)[:160])); pg.on('console',lambda m: errs.append(m.text[:160]) if m.type=='error' else None)
@@ -27,7 +27,7 @@ with sync_playwright() as p:
         if r.get('none'): P(tag+': no svg'); return r
         if r['xml']: P(tag+': invalid XML')
         if r['bad']: P(tag+': NaN/undefined')
-        if r['out']: P(f"{tag}: {r['out']} elements outside svg")
+        if r['out']: P(f"{tag}: {r['out']} elements outside svg ({r.get('who')})")
         if errs: P(tag+': JS errors '+';'.join(errs[:2])); errs.clear()
         return r
     def setv(sel,val):

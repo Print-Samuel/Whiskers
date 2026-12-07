@@ -32,7 +32,7 @@ try:
     time.sleep(1.5)
     check('xlsx analysis runs', '3 groups' in d.find_element(By.ID, 'side').text, d.find_element(By.ID, 'side').text)
     check('plot drawn', len(d.find_elements(By.CSS_SELECTOR, '#plot svg')) == 1)
-    d.execute_script('document.getElementById("lang").click()')
+    d.execute_script('document.getElementById("lang").click()'); time.sleep(1.5)
     check('ES switch', 'normalidad' in d.find_element(By.ID, 'fourchecks').text.lower(), d.find_element(By.ID, 'fourchecks').text)
     png = d.execute_script('''return new Promise(r=>{const s=document.querySelector("#plot svg").outerHTML;const i=new Image();i.onload=()=>{const c=document.createElement("canvas");c.width=i.width;c.height=i.height;c.getContext("2d").drawImage(i,0,0);try{r(c.toDataURL("image/png").slice(0,22))}catch(e){r("ERR "+e)}};i.onerror=()=>r("ERR load");i.src="data:image/svg+xml;charset=utf-8,"+encodeURIComponent(s)})''')
     check('PNG export path works', png.startswith('data:image/png'), png)
@@ -40,7 +40,7 @@ try:
     d.execute_script('document.getElementById("lang").click()'); time.sleep(1.5)
     check('VAL switch', 'normalitat' in d.find_element(By.ID, 'fourchecks').text.lower(), d.find_element(By.ID, 'fourchecks').text)
     d.execute_script('document.getElementById("lang").click()')
-    for ex_id, word in [('sleep', 'wilcoxon'), ('germ', 'chi'), ('genes', 'q')]:
+    for ex_id, word in [('sleep', 'wilcoxon'), ('germ', 'chi'), ('genes', 'q'), ('growth', 'slopes differ'), ('dose', 'profile likelihood'), ('qpcr', 'reference: act2'), ('surv', 'log-rank')]:
         n0 = d.execute_script('return window.__whiskers.S.runs || 0')
         d.execute_script('document.getElementById("opengal").click()')
         d.execute_script(f'document.querySelector("#galgrid [data-ex={ex_id}]").click()')

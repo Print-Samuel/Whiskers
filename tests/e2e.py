@@ -106,6 +106,7 @@ try:
             setlang(pg, lg)
             for w in [360, 600, 800, 1000, 1024, 1100, 1280, 1440, 1920]:
                 pg.set_viewport_size({'width': w, 'height': 900}); pg.wait_for_timeout(700)
+                pg.evaluate("Promise.all(document.getAnimations().filter(a => a.effect && a.effect.getTiming().iterations !== Infinity).map(a => a.finished.catch(() => 0)))")   # measure after the entrance animation, whatever the machine speed
                 r = pg.evaluate("""() => { const a = [...document.querySelectorAll('.hero h1 .line')].map(e => { const rg = document.createRange(); rg.selectNodeContents(e); return rg.getBoundingClientRect(); }), v = document.getElementById('heroviz').getBoundingClientRect(); const ov = a.some(x => x.right > v.left + 1 && x.left < v.right - 1 && x.bottom > v.top + 1 && x.top < v.bottom - 1); return { ov, wide: document.documentElement.scrollWidth > innerWidth + 1 }; }""")
                 if r['ov'] or r['wide']: bad.append((lg, w, r))
         check('hero heading never overlaps the plot and the page never scrolls sideways', not bad, bad)

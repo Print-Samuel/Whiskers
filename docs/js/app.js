@@ -255,6 +255,7 @@ async function loadExample(ex) {
   else if (ex.goal === 'paired') S.layout = { mode: 'wide', paired: true, cols: a.cols.map(ix), idCol: ix(a.id) };
   else if (ex.goal === 'cat') S.layout = { mode: 'cat', group: ix(a.group), outcome: ix(a.outcome), count: a.count ? ix(a.count) : null };
   else if (ex.goal === 'batch') S.layout = { mode: 'batch', group: ix(a.group), cols: a.cols.map(ix) };
+  else if (tools.isTool(ex.goal)) S.layout = tools.defaultLayout(ex.goal, S.info);
   if (a.control) S.control = a.control; if (a.trans) S.trans = a.trans; S.ylab = a.ylab || (a.value || 'Value');
   renderForm(); renderPreview(); await runAnalysis();
 }
