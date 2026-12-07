@@ -581,3 +581,6 @@ $('sessfile').onchange = async e => { const f = e.target.files[0]; if (f) { try 
 initFx();
 applyLang(); bootR();
 if (location.hash.startsWith('#s=')) ses.unpack(location.hash.slice(3)).then(o => restore(o)).catch(() => showErr(t('sess_bad')));
+
+// offline support (needs https or localhost)
+if ('serviceWorker' in navigator && (location.protocol === 'https:' || location.hostname === 'localhost' || location.hostname === '127.0.0.1')) navigator.serviceWorker.register('sw.js').catch(() => {});
