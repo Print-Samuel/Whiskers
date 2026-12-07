@@ -24,7 +24,7 @@ jobs:
           python-version: '3.12'
       - name: Browser tests (Chromium)
         run: |
-          pip install playwright
+          pip install playwright numpy pandas scipy statsmodels lifelines
           python -m playwright install --with-deps chromium
           python tests/e2e.py
           python tests/e2e_v1.py
