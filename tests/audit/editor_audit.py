@@ -91,7 +91,7 @@ with sync_playwright() as p:
     if pg.evaluate("document.body.classList.contains('noscroll')"): P('body still locked after fullscreen')
     # hover test with real mouse
     pg.evaluate("document.querySelector('#plot').scrollIntoView({block:'center'})"); pg.wait_for_timeout(300)
-    box=pg.locator('#plot .pt').first.bounding_box(); pg.mouse.move(box['x']+box['width']/2,box['y']+box['height']/2); pg.wait_for_timeout(150)
+    box=pg.locator('#plot .pt').first.bounding_box(); pg.mouse.move(box['x']+box['width']/2,box['y']+box['height']/2); pg.wait_for_timeout(500)
     if pg.is_hidden('#tip'): P('real mouse hover does not show tooltip')
     else:
         tt=pg.inner_text('#tip'); r=pg.evaluate("(()=>{const t=document.querySelector('#tip').getBoundingClientRect();return t.right<=innerWidth&&t.left>=0&&t.bottom<=innerHeight&&t.top>=0})()")

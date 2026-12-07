@@ -36,6 +36,20 @@ try:
     check('ES switch', 'normalidad' in d.find_element(By.ID, 'fourchecks').text.lower(), d.find_element(By.ID, 'fourchecks').text)
     png = d.execute_script('''return new Promise(r=>{const s=document.querySelector("#plot svg").outerHTML;const i=new Image();i.onload=()=>{const c=document.createElement("canvas");c.width=i.width;c.height=i.height;c.getContext("2d").drawImage(i,0,0);try{r(c.toDataURL("image/png").slice(0,22))}catch(e){r("ERR "+e)}};i.onerror=()=>r("ERR load");i.src="data:image/svg+xml;charset=utf-8,"+encodeURIComponent(s)})''')
     check('PNG export path works', png.startswith('data:image/png'), png)
+    # V1.0: Valencian, gallery (paired + categorical + batch), PDF, session token
+    d.execute_script('document.getElementById("lang").click()'); time.sleep(1.5)
+    check('VAL switch', 'normalitat' in d.find_element(By.ID, 'fourchecks').text.lower(), d.find_element(By.ID, 'fourchecks').text)
+    d.execute_script('document.getElementById("lang").click()')
+    for ex_id, word in [('sleep', 'wilcoxon'), ('germ', 'chi'), ('genes', 'q')]:
+        n0 = d.execute_script('return window.__whiskers.S.runs || 0')
+        d.execute_script('document.getElementById("opengal").click()')
+        d.execute_script(f'document.querySelector("#galgrid [data-ex={ex_id}]").click()')
+        W(d, 120).until(lambda x: x.execute_script('return (window.__whiskers.S.runs || 0)') > n0)
+        time.sleep(1.5)
+        txt = d.execute_script('return document.body.innerText').lower()
+        check(f'gallery {ex_id} runs', word in txt)
+    pdf = d.execute_script('''return new Promise(async r=>{try{const m=await import("./js/session.js");const t=await m.pack({app:"whiskers",a:1,b:"x".repeat(2000),d:new Date(0)});const u=await m.unpack(t);r(u.a===1&&u.b.length===2000&&u.d instanceof Date?"ok":"bad")}catch(e){r("err "+e)}})''')
+    check('session token round trip (deflate-raw)', pdf == 'ok', pdf)
 finally:
     d.quit(); srv.terminate()
 sys.exit(0 if ok else 1)

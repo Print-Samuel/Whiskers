@@ -32,7 +32,7 @@ Publish with GitHub Pages: Settings → Pages → branch `main`, folder `/docs`.
 - `python3 tests/e2e.py` — 90 browser tests in Chromium (`pip install playwright`): imports, two-way ANOVA, every chart, tooltips, warnings, editor, full screen, download dialog, layout at nine widths.
 - `python3 tests/e2e_v1.py` — V1.0 features: Dunnett, paired, categorical, batch, brackets, journal presets, PDF, session files, share links, reports, gallery, Valencian leak scan, offline shell.
 - `python3 tests/audit/stats_audit.py` — cross-checks every test, post-hoc and assumption check against scipy / statsmodels / scikit-posthocs on random data.
-- `python3 tests/audit/ui_audit.py` — every dataset type × test × chart × language; `node tests/audit/repro.mjs` runs the generated R code in WebR to confirm it reproduces the web results.
+- `python3 tests/audit/ui_audit.py` — every dataset type × test × chart × language; `node tests/audit/repro.mjs` (and `python3 tests/audit/repro_gallery.py && node tests/audit/repro_gallery.mjs` for the gallery) run the generated R code in WebR to confirm it reproduces the web results.
 - `python3 tests/audit/editor_audit.py` — every editor option on every chart, downloads, tooltips and mobile layout.
 - `python3 tests/cross_browser.py firefox|webkit` — smoke tests in Firefox and WebKit.
 

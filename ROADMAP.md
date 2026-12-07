@@ -32,7 +32,7 @@ Effort: S = hours, M = a day or two, L = several days. Impact is for a plant-bio
 |---|---|---|
 | Save / reopen a session (.json) and shareable link ✅ done in v1.0 | M | high |
 | Full report export (HTML / Word / PDF): figure, tables, methods, interpretation ✅ done in v1.0 | M | high |
-| Works offline after the first visit (PWA, WebR cached) ✅ done in v1.0 | S | medium |
+| Works offline after the first visit (PWA, WebR cached) ✅ shell only: running R offline is not guaranteed | S | medium |
 | Example gallery with real plant datasets ✅ done in v1.0 | S | medium |
 | Undo / redo in the chart editor, keyboard shortcuts | S | low |
 | Catalan / Valencian (and other languages) ✅ done in v1.0 | S | medium |

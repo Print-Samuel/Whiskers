@@ -7,6 +7,13 @@ srv = subprocess.Popen([sys.executable, '-m', 'http.server', '8766', '-d', os.pa
 time.sleep(1); ok = fail = 0
 def S_chart(pg): return pg.evaluate('window.__whiskers.S.chart')
 
+def setlang(pg, lg):
+    for _ in range(3):
+        if (pg.get_attribute('html', 'lang') or 'en') == lg: return
+        pg.click('#lang'); pg.wait_for_timeout(150)
+def tog(pg):  # the original EN <-> ES toggle; the language button now cycles EN -> ES -> VAL
+    setlang(pg, 'en' if (pg.get_attribute('html', 'lang') or 'en') == 'es' else 'es')
+
 def check(name, cond, extra=''):
     global ok, fail
     if cond: ok += 1; print('PASS', name)
@@ -35,11 +42,11 @@ try:
         with pg.expect_download() as d: (pg.click('[data-dl=png]'), pg.click('#dlok'))
         check('png download is a PNG', open(d.value.path(), 'rb').read(8) == b'\x89PNG\r\n\x1a\n')
         # language switch keeps results
-        pg.click('#lang'); check('ES switch re-renders results', 'Cuatro' in pg.inner_text('body') and 'normalidad' in pg.inner_text('#fourchecks').lower())
-        pg.click('#lang')
+        tog(pg); check('ES switch re-renders results', 'Cuatro' in pg.inner_text('body') and 'normalidad' in pg.inner_text('#fourchecks').lower())
+        tog(pg)
         # full Spanish pass: nothing English left on screen, decimal commas, localized downloads
         pg.click('#example'); pg.wait_for_selector('#config:not([hidden])'); pg.click('#run'); pg.wait_for_selector('#results:not([hidden])', timeout=60000)
-        pg.click('#lang')
+        tog(pg)
         pg.wait_for_function("document.querySelector('#tables') && document.querySelector('#tables').innerText.toLowerCase().includes('estadística descriptiva')", timeout=60000)
         body = pg.inner_text('body')
         english = ['Normality', 'Equal variances', 'Passed', 'One-way', 'Tukey HSD (Tukey', 'Descriptive', 'Pairwise', 'Download', 'Choose columns', 'Header row', 'Run analysis', 'Methods text', 'Root length', 'Genotype', 'Groups sharing', 'Try an example', 'observations)', 'R version', 'Your data', 'Overall test', 'Size of the effect', 'Keep in mind', 'Highest', 'What your result means']
@@ -51,7 +58,7 @@ try:
         check('ES: R test names translated', 'ANOVA de un factor' in pg.inner_text('#fourchecks'), pg.inner_text('#fourchecks'))
         with pg.expect_download() as d: (pg.click('[data-dl=rmd]'), pg.click('#dlok'))
         rmd = open(d.value.path()).read(); check('ES: Rmd headings in Spanish', '## Datos' in rmd and '## Métodos' in rmd and 'Análisis con Whiskers' in rmd)
-        pg.click('#lang'); pg.wait_for_function("document.querySelector('#tables').innerText.toLowerCase().includes('descriptive statistics')", timeout=60000)
+        tog(pg); pg.wait_for_function("document.querySelector('#tables').innerText.toLowerCase().includes('descriptive statistics')", timeout=60000)
         check('EN: back to English incl. example data', 'genotype' in pg.inner_text('#preview').lower() and 'Passed' in pg.inner_text('#fourchecks'))
         # replicate-number column is never the default; explanation is written from the data
         pg.evaluate("document.querySelector('#drop details').open = true"); pg.fill('#paste', 'Genotype\tPlant\tFlowers\n' + '\n'.join(f'{g}\t{i}\t{40 + i * (1 if g == "Col" else 3) + (i * 7 % 5)}' for g in ['Col', 'mut'] for i in range(1, 9)))
@@ -76,7 +83,7 @@ try:
         pg.evaluate("document.querySelector('#plot').dispatchEvent(new PointerEvent('pointerleave'))"); pg.wait_for_timeout(100); check('tooltip hides when leaving', not pg.is_visible('#tip'))
         pg.click('[data-chart=heatmap]'); pg.locator('#plot rect[data-tip]').nth(1).evaluate("e=>{const r=e.getBoundingClientRect();e.dispatchEvent(new PointerEvent('pointermove',{bubbles:true,clientX:r.x+r.width/2,clientY:r.y+r.height/2}))}"); check('heatmap tooltip gives adjusted p', 'adjusted p' in pg.inner_text('#tip'), pg.inner_text('#tip'))
         pg.click('[data-chart=bar]'); pg.select_option('#o_err', 'ci'); pg.locator('#plot circle[r="6"]').first.evaluate("e=>{const r=e.getBoundingClientRect();e.dispatchEvent(new PointerEvent('pointermove',{bubbles:true,clientX:r.x+r.width/2,clientY:r.y+r.height/2}))}"); check('bar tooltip shows 95% CI', '95% CI' in pg.inner_text('#tip'), pg.inner_text('#tip'))
-        pg.click('#lang'); pg.wait_for_timeout(400); pg.locator('#plot circle[r="6"]').first.evaluate("e=>{const r=e.getBoundingClientRect();e.dispatchEvent(new PointerEvent('pointermove',{bubbles:true,clientX:r.x+r.width/2,clientY:r.y+r.height/2}))}"); check('tooltips follow the language', 'IC 95%' in pg.inner_text('#tip'), pg.inner_text('#tip')); pg.click('#lang'); pg.wait_for_timeout(300)
+        tog(pg); pg.wait_for_timeout(400); pg.locator('#plot circle[r="6"]').first.evaluate("e=>{const r=e.getBoundingClientRect();e.dispatchEvent(new PointerEvent('pointermove',{bubbles:true,clientX:r.x+r.width/2,clientY:r.y+r.height/2}))}"); check('tooltips follow the language', 'IC 95%' in pg.inner_text('#tip'), pg.inner_text('#tip')); tog(pg); pg.wait_for_timeout(300)
         with pg.expect_download() as d: (pg.click('[data-dl=svg]'), pg.click('#dlok'))
         check('download name carries the chart type', d.value.suggested_filename == 'whiskers-bar.svg', d.value.suggested_filename)
         check('R code follows the chart type', 'type = "bar"' in pg.inner_text('#rcode') and 'error = "ci"' in pg.inner_text('#rcode'), pg.inner_text('#rcode'))
@@ -91,19 +98,19 @@ try:
         pg.fill('#paste', 'g\tv\n' + '\n'.join(f'a\t{i * 1.3}' for i in range(10))); pg.click('#usepaste'); check('single group -> error', 'only 1 group' in pg.inner_text('#checks') and pg.is_disabled('#run'), pg.inner_text('#checks'))
         pg.fill('#paste', 'g\tv\n' + '\n'.join(f'{g}\t{7}' for g in 'aabb' for _ in range(2))); pg.click('#usepaste'); check('identical values -> error', 'identical' in pg.inner_text('#checks'), pg.inner_text('#checks'))
         pg.fill('#paste', 'g\tv\n' + '\n'.join(f'{g}\t{i}' for g, i in [('a', 1.5), ('a', 2.5), ('a', 3.1), ('b', 4.2), ('b', 5.1), ('c', 6.3)])); pg.click('#usepaste'); check('a group with one observation -> error naming it', 'at least 2' in pg.inner_text('#checks') and 'c' in pg.inner_text('#checks'), pg.inner_text('#checks'))
-        pg.click('#lang'); check('warnings are translated', 'al menos 2' in pg.inner_text('#checks'), pg.inner_text('#checks')); pg.click('#lang')
+        tog(pg); check('warnings are translated', 'al menos 2' in pg.inner_text('#checks'), pg.inner_text('#checks')); tog(pg)
         # ---- hero: nothing overlaps the heading, in both languages and at many widths; no marquee; no spinning badges
         check('no scrolling ticker', pg.locator('.ticker').count() == 0)
         bad = []
         for lg in ['en', 'es']:
-            if (pg.get_attribute('html', 'lang') or 'en') != lg: pg.click('#lang')
+            setlang(pg, lg)
             for w in [360, 600, 800, 1000, 1024, 1100, 1280, 1440, 1920]:
                 pg.set_viewport_size({'width': w, 'height': 900}); pg.wait_for_timeout(700)
                 r = pg.evaluate("""() => { const a = [...document.querySelectorAll('.hero h1 .line')].map(e => { const rg = document.createRange(); rg.selectNodeContents(e); return rg.getBoundingClientRect(); }), v = document.getElementById('heroviz').getBoundingClientRect(); const ov = a.some(x => x.right > v.left + 1 && x.left < v.right - 1 && x.bottom > v.top + 1 && x.top < v.bottom - 1); return { ov, wide: document.documentElement.scrollWidth > innerWidth + 1 }; }""")
                 if r['ov'] or r['wide']: bad.append((lg, w, r))
         check('hero heading never overlaps the plot and the page never scrolls sideways', not bad, bad)
         pg.set_viewport_size({'width': 1280, 'height': 900})
-        if pg.get_attribute('html', 'lang') != 'en': pg.click('#lang')
+        setlang(pg, 'en')
         pg.locator('.checks article').first.scroll_into_view_if_needed(); pg.locator('.checks article').first.hover(); pg.wait_for_timeout(500)
         tr = pg.evaluate("getComputedStyle(document.querySelector('.checks article i')).transform"); check('number badge does not spin or scale on hover', tr == 'none', tr)
         # --- guided form + editor + next-guide ---

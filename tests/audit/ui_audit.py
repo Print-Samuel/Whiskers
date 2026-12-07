@@ -73,8 +73,8 @@ with sync_playwright() as p:
         if r['badtip']: prob(key,f'{where}: bad tooltip {r["badtip"]}')
         if r['out']>0: prob(key,f'{where}: {r["out"]} elements outside viewBox')
         if r['h']<50: prob(key,f'{where}: svg too small {r["w"]}x{r["h"]}')
-    for lang in ['en','es']:
-        if lang=='es': pg.click('#lang'); pg.wait_for_timeout(300)
+    for lang in ['en','es','ca']:
+        if lang!='en': pg.click('#lang'); pg.wait_for_timeout(300)
         for name,(kind,text) in D.items():
             for test in ['auto','anova','welch','kruskal']:
                 key=f'{lang}/{name}/{test}'
@@ -95,7 +95,7 @@ with sync_playwright() as p:
                     if pg.evaluate("window.__whiskers.S.last===null"):
                         em=pg.inner_text('#err'); print('  error',key,'→',em[:150].replace('\n',' '))
                         if 'undefined' in em or 'NaN' in em or ('[' in em and 'object' in em): prob(key,'bad error text '+em[:80])
-                        if lang=='es' and ENG.search(em): prob(key,'English in error: '+em[:120])
+                        if lang!='en' and ENG.search(em): prob(key,'English in error: '+em[:120])
                         continue
                     nstates+=1
                     if lang=='en' and test in ('auto','kruskal'):
@@ -104,7 +104,7 @@ with sync_playwright() as p:
                     # text checks
                     txt=pg.evaluate("(()=>{const c=document.querySelector('#results').cloneNode(true);c.querySelectorAll('#rcode,pre,code').forEach(e=>e.remove());return c.innerText})()")
                     if re.search(r'NaN|undefined|Infinity|\[object|\bnull\b',txt): prob(key,'NaN/undefined in results text: '+re.search(r'.{30}(NaN|undefined|Infinity|\[object|\bnull\b).{30}',txt.replace('\n',' ')).group(0) if re.search(r'.{30}(NaN|undefined|Infinity|\[object|\bnull\b).{30}',txt.replace('\n',' ')) else 'NaN-ish')
-                    if lang=='es':
+                    if lang!='en':
                         m=ENG.findall(txt)
                         if m: 
                             ctx_=[l for l in txt.split('\n') if ENG.search(l)][:3]
