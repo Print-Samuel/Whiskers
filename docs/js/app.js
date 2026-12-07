@@ -59,11 +59,12 @@ function reanalyze(resetLayout) {
   S.info = analyzeTable(S.sheets[S.si].data, S.header);
   if (resetLayout || !S.layout) { S.control = null; S.trans = 'none'; S.dropOut = false; S.layout = suggestLayout(S.info); S.goal = S.layout.mode === 'wide' ? 'wide' : 'one'; }
   if (!S.example) S.ylab = (S.layout.mode === 'long' && S.info.names[S.layout.value]) || t('y_default');
-  $('config').hidden = false; $('results').hidden = true; $('batchres').hidden = true; S.batch = null; S.last = null; resetStyle(); setStep(2);
+  $('config').hidden = false; $('results').hidden = true; $('batchres').hidden = true; S.batch = null; S.last = null; tools.clear(); resetStyle(); setStep(2);
   renderForm(); renderPreview();
 }
 async function loadFile(f) {
   showErr('');
+  if (f.size > 25e6) return showErr(lang === 'es' ? 'El archivo es demasiado grande (máximo 25 MB).' : lang === 'ca' ? 'El fitxer és massa gran (màxim 25 MB).' : 'The file is too large (25 MB at most).');
   try {
     if (/\.json$/i.test(f.name)) { await restore(ses.parse(await f.text())); return; }
     if (/\.xlsx$/i.test(f.name)) {
@@ -263,12 +264,31 @@ function snapshot() {
   const sh = S.sheets[S.si]; if (!sh) return null;
   return { app: 'whiskers', v: 1, lang, file: S.file, sheets: [{ name: sh.name, data: sh.data }], si: 0, header: S.header, goal: S.goal, layout: S.layout, alpha: S.alpha, test: S.test, ptest: S.ptest, control: S.control, trans: S.trans, dropOut: S.dropOut, ylab: S.ylab, chart: S.chart, points: S.points, error: S.error, style: S.style, ran: !!(S.last || S.batch || tools.active()), example: S.example };
 }
+function cleanStyle(o) {   // a session or share link is untrusted input: only known keys with plain values reach the chart code
+  const s = { ...DEFAULT_STYLE, order: null, names: {}, hidden: [], xlab: null, ylab: null, pngScale: 3 }; if (!o || typeof o !== 'object') return s;
+  const hex = v => typeof v === 'string' && /^#[0-9a-f]{6}$/i.test(v), rng = (v, lo, hi) => Number.isFinite(+v) && v !== null && v !== '' && +v >= lo && +v <= hi, str = (v, n = 300) => typeof v === 'string' ? v.slice(0, n) : null;
+  const strMap = m => { const r = {}; if (m && typeof m === 'object') for (const k of Object.keys(m).slice(0, 300)) if (k !== '__proto__' && typeof m[k] === 'string') r[k] = m[k].slice(0, 300); return r; };
+  const hexMap = m => { const r = {}; if (m && typeof m === 'object') for (const k of Object.keys(m).slice(0, 300)) if (k !== '__proto__' && hex(m[k])) r[k] = m[k]; return r; };
+  if (str(o.title) !== null) s.title = str(o.title); if (hex(o.ptColor)) s.ptColor = o.ptColor; if (hex(o.fill)) s.fill = o.fill; if (PALS[o.palette]) s.palette = o.palette;
+  for (const [k, lo, hi] of [['psize', 1, 12], ['popacity', 0, 1], ['font', 6, 30], ['height', 150, 1400], ['width', 200, 2400], ['pngScale', 0.5, 8]]) if (rng(o[k], lo, hi)) s[k] = +o[k];
+  for (const k of ['ymin', 'ymax']) s[k] = rng(o[k], -1e12, 1e12) ? +o[k] : null; s.mm = rng(o.mm, 10, 500) ? +o.mm : null;
+  for (const k of ['grid', 'letters', 'mean']) if (typeof o[k] === 'boolean') s[k] = o[k];
+  if (['letters', 'brackets', 'none'].includes(o.marks)) s.marks = o.marks; if (Object.keys(PRESETS).includes(o.preset)) s.preset = o.preset;
+  s.order = Array.isArray(o.order) ? o.order.filter(x => typeof x === 'string').slice(0, 300) : null; s.hidden = Array.isArray(o.hidden) ? o.hidden.filter(x => typeof x === 'string').slice(0, 300) : [];
+  s.names = strMap(o.names); s.xlab = str(o.xlab); s.ylab = str(o.ylab); if (o.colors) s.colors = hexMap(o.colors);
+  if (o.tl && typeof o.tl === 'object') s.tl = { band: ['conf', 'pred', 'none'].includes(o.tl.band) ? o.tl.band : 'conf', colors: hexMap(o.tl.colors) };
+  return s;
+}
 async function restore(o) {
   if (!o || o.app !== 'whiskers' || !o.sheets || !o.sheets.length) throw new Error(t('sess_bad'));
-  S.sheets = o.sheets; S.si = 0; S.file = o.file ?? null; S.header = o.header || 0; S.example = false;
+  const goals = GTABS.flatMap(([, l]) => l); if (!goals.includes(o.goal) || !o.layout || typeof o.layout !== 'object' || (o.layout.mode === 'tool') !== tools.isTool(o.goal)) throw new Error(t('sess_bad'));
+  if (!Array.isArray(o.sheets) || o.sheets.length > 50 || !o.sheets.every(x => x && Array.isArray(x.data) && x.data.length <= 200000)) throw new Error(t('sess_bad'));
+  o.alpha = [0.01, 0.05, 0.1].includes(+o.alpha) ? +o.alpha : 0.05;   // these numbers are written into the R script: only plain values are accepted
+  if (o.layout.deg !== undefined) o.layout.deg = [1, 2, 3].includes(+o.layout.deg) ? +o.layout.deg : 1;
+  S.sheets = o.sheets; S.si = 0; S.file = typeof o.file === 'string' ? o.file : null; S.header = Number.isInteger(o.header) && o.header >= 0 && o.header < 1000 ? o.header : 0; S.example = false;
   S.info = analyzeTable(S.sheets[0].data, S.header); S.layout = o.layout; S.goal = o.goal;
-  Object.assign(S, { alpha: o.alpha ?? 0.05, test: o.test || 'auto', ptest: o.ptest || 'auto', control: o.control ?? null, trans: o.trans || 'none', dropOut: !!o.dropOut, ylab: o.ylab || 'Value', chart: o.chart || 'box', points: o.points !== false, error: o.error || 'sem' });
-  const style = { ...DEFAULT_STYLE, order: null, names: {}, hidden: [], xlab: null, ylab: null, pngScale: 3, ...(o.style || {}) };
+  Object.assign(S, { alpha: o.alpha, test: ['auto', 'anova', 'welch', 'kruskal'].includes(o.test) ? o.test : 'auto', ptest: ['auto', 'parametric', 'rank'].includes(o.ptest) ? o.ptest : 'auto', control: typeof o.control === 'string' ? o.control : null, trans: TRANS.includes(o.trans) ? o.trans : 'none', dropOut: !!o.dropOut, ylab: typeof o.ylab === 'string' ? o.ylab.slice(0, 300) : 'Value', chart: CHARTS.includes(o.chart) ? o.chart : 'box', points: o.points !== false, error: ['sem', 'sd', 'ci'].includes(o.error) ? o.error : 'sem' });
+  const style = cleanStyle(o.style);
   S.style = style; S.last = null; S.batch = null; tools.clear(); $('config').hidden = false; $('results').hidden = true; $('batchres').hidden = true; setStep(2); renderForm(); renderPreview();
   if (o.ran) { await engine.start(); await runAnalysis(); if (S.last) { S.style = { ...style }; renderResults(); } }
   $('config').scrollIntoView({ behavior: 'smooth' });
@@ -586,7 +606,7 @@ async function savePdf(base, svgText) {   // vector PDF: the same SVG, page size
 async function download(kind, base) {
   base = base || defName(kind);
   if (tools.active() && ['svg', 'png', 'pdf', 'csv', 'r'].includes(kind)) return downloadTool(kind, base);
-  if (kind === 'bcsv') { const rows = [[t('col'), 'n', t('chosen'), 'statistic', 'p', 'q_BH', 'highest', 'lowest', 'significant'], ...arr(S.batch.j.table).map(r => [r.column, r.n, r.test, r.stat, r.p, r.q, r.highest, r.lowest, r.significant])]; return save(`${base}.csv`, '﻿' + rows.map(r => r.map(v => /[",\n]/.test(String(v ?? '')) ? '"' + String(v).replace(/"/g, '""') + '"' : (v ?? '')).join(',')).join('\n'), 'text/csv'); }
+  if (kind === 'bcsv') { const rows = [[t('col'), 'n', t('chosen'), 'statistic', 'p', 'q_BH', 'highest', 'lowest', 'significant'], ...arr(S.batch.j.table).map(r => [r.column, r.n, r.test, r.stat, r.p, r.q, r.highest, r.lowest, r.significant])]; return save(`${base}.csv`, '﻿' + rows.map(r => r.map(tools.csvCell).join(',')).join('\n'), 'text/csv'); }
   if (kind === 'sess') return save(`${base}.json`, ses.stringify(snapshot()), 'application/json');
   if (kind === 'rep') return save(`${base}.html`, reportHtml(), 'text/html');
   if (kind === 'r') return save(`${base}.R`, await (await fetch('r/whiskers.R')).text(), 'text/plain');
@@ -605,7 +625,7 @@ async function download(kind, base) {
     const r = j.kind === 'two' ? j.cells : j.res, L = r.letters || {};
     const rows = j.kind === 'cat' ? [[t('csv_group'), t('outcome'), t('count'), t('total'), t('prop'), 'ci95_low', 'ci95_high', t('csv_letter')], ...arr(r.table).map(x => [x.group, x.outcome, x.count, x.total, x.prop, x.lo, x.hi, L[x.group] || ''])] : [[t('csv_group'), 'n', t('mean'), t('sd'), t('sem'), 'ci95_low', 'ci95_high', t('median'), t('csv_letter')], ...arr(r.describe).map(x => [x.group, x.n, x.mean, x.sd, x.sem, x.ci95_low, x.ci95_high, x.median, L[x.group] || ''])];
     rows.push([]); rows.push([t('a'), t('b'), t('diff'), t('padj')]); arr(r.pairs).forEach(p => rows.push([p.a, p.b, p.diff, p.p_adj]));
-    save(`${base}.csv`, '﻿' + rows.map(r => r.map(v => /[",\n]/.test(String(v ?? '')) ? '"' + String(v).replace(/"/g, '""') + '"' : (v ?? '')).join(',')).join('\n'), 'text/csv');
+    save(`${base}.csv`, '﻿' + rows.map(r => r.map(tools.csvCell).join(',')).join('\n'), 'text/csv');
   }
 }
 async function downloadTool(kind, base) {
@@ -655,7 +675,7 @@ for (const plotEl of [$('plot'), $('tplot'), $('powerbox')]) {
   ['pointermove', 'pointerdown'].forEach(ev => plotEl.addEventListener(ev, e => { const el = e.target.closest && e.target.closest('[data-tip]'); if (el) { hotRoot = el.closest('.plot') || plotEl; showTip(el, e); } else hideTip(); }));
   plotEl.addEventListener('pointerleave', hideTip);
 }
-window.__whiskers = { S, runAnalysis };
+window.__whiskers = { S, runAnalysis, tools };
 $('sessfile').onchange = async e => { const f = e.target.files[0]; if (f) { try { showErr(''); await restore(ses.parse(await f.text())); } catch (err) { showErr(t('sess_bad')); } } e.target.value = ''; };
 tools.init({ S, lang: () => lang, t, showErr, errText, saveFile: (n, d, ty) => save(n, d, ty), dlClick: k => k === 'link' ? shareLink() : k === 'repdf' ? printReport() : askDownload(k) });
 initFx();

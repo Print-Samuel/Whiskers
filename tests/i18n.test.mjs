@@ -25,3 +25,14 @@ assert.equal(trR('Every group needs at least 2 observations (too few in: a, b).'
 for (const s of strings.filter(x => !x.endsWith('too few in: ') && x !== 'Games-Howell')) assert.notEqual(trR(s, 'ca'), s, 'untranslated ca R string: ' + s);
 assert.equal(trR('x', 'en'), 'x');
 console.log('PASS i18n: keys match, ' + used.size + ' keys used, ' + strings.length + ' R strings translated');
+
+// every message that R/tools.R can raise has a Spanish and a Valencian template (docs/js/rmsg.js)
+{
+  const src = fs.readFileSync(new URL('../R/tools.R', import.meta.url), 'utf8'), seen = new Set();
+  const lit = '"((?:[^"\\\\]|\\\\.)*)"';
+  for (const re of [new RegExp('(?:stop|sprintf)\\(\\s*' + lit, 'g'), new RegExp('notes <- c\\(notes,\\s*' + lit, 'g')]) for (const m of src.matchAll(re)) { const s = m[1].replace(/\\"/g, '"').replace(/%%/g, '%'); if (/^y ~ /.test(s) || !/[a-z]{3}/.test(s) || !/\s/.test(s)) continue; seen.add(s); }
+  const { trTpl } = await import('../docs/js/rmsg.js'); let missing = [];
+  for (const s of seen) { const sample = s.replace(/%\.?\d*[dfgs]/g, m => m.endsWith('s') ? 'X' : '3'); for (const l of ['es', 'ca']) { const r = trTpl(sample, l); if (!r || r === sample) missing.push(l + ': ' + s); } }
+  assert.equal(missing.length, 0, 'R messages without a translation:\n' + missing.join('\n'));
+  console.log(`${seen.size} messages of R/tools.R are translated to Spanish and Valencian`);
+}

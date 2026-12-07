@@ -28,6 +28,7 @@ const num = v => { const x = toNumber(v); return x === null ? null : Number.isNa
 // ---------- state ----------
 const tl = () => { const s = C.S.style; if (!s.tl) s.tl = { band: 'conf', colors: {} }; return s.tl; };
 let cur = null;                       // { kind, j, ds, layout, info, svg, ... } of the last run
+export const last = () => cur;
 export const active = () => !!cur && !$('toolres').hidden;
 export function clear() { cur = null; if ($('toolres')) $('toolres').hidden = true; }
 

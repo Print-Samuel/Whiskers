@@ -368,7 +368,7 @@ batch_compare <- function(data, group, cols, alpha = 0.05, test = "auto") {
 
 # ---- tools.R ----
 # Relationships, curves, qPCR, survival, power and nested units. Base R only. Each wh_* function returns one JSON string.
-# Conventions as in the rest of Whiskers: stop("message in plain words") for anything the user can fix.
+# Conventions as in the rest of Whiskers: stop with a message in plain words for anything the user can fix.
 
 # ---- helpers ----------------------------------------------------------------------------------------------------
 tl_num <- function(x) suppressWarnings(as.numeric(x))

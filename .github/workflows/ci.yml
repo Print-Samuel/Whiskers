@@ -28,3 +28,4 @@ jobs:
           python -m playwright install --with-deps chromium
           python tests/e2e.py
           python tests/e2e_v1.py
+          python tests/e2e_tools.py

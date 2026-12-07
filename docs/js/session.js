@@ -5,7 +5,12 @@ export const stringify = o => JSON.stringify(o, rep);
 export const parse = txt => JSON.parse(txt, rev);
 const b64 = bytes => { let s = ''; for (let i = 0; i < bytes.length; i += 0x8000) s += String.fromCharCode(...bytes.subarray(i, i + 0x8000)); return btoa(s).replace(/\+/g, '-').replace(/\//g, '_').replace(/=+$/, ''); };
 const unb64 = t => { const s = atob(t.replace(/-/g, '+').replace(/_/g, '/')); return Uint8Array.from(s, c => c.charCodeAt(0)); };
-async function pipe(bytes, stream) { const out = new Blob([bytes]).stream().pipeThrough(stream); return new Uint8Array(await new Response(out).arrayBuffer()); }
+const MAX_BYTES = 40e6;   // a small link must not be able to inflate into gigabytes
+async function pipe(bytes, stream) {
+  const rd = new Blob([bytes]).stream().pipeThrough(stream).getReader(), parts = []; let n = 0;
+  for (;;) { const { done, value } = await rd.read(); if (done) break; n += value.length; if (n > MAX_BYTES) { await rd.cancel(); throw new Error('too large'); } parts.push(value); }
+  const out = new Uint8Array(n); let k = 0; for (const v of parts) { out.set(v, k); k += v.length; } return out;
+}
 // token = "z." + deflate-raw (when the browser can) or "r." + plain UTF-8
 export async function pack(obj) {
   const bytes = new TextEncoder().encode(stringify(obj));

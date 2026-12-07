@@ -1,6 +1,8 @@
 // Translations of the messages that R/tools.R can raise. Templates use %d and %s exactly as in the R source;
 // tests/i18n.test.mjs checks that every message found in R/tools.R has an entry here.
 export const RTPL = [
+['The fit failed.', 'El ajuste ha fallado.', 'L\'ajust ha fallat.'],
+['Unknown calculation.', 'Cálculo desconocido.', 'Càlcul desconegut.'],
 ['%d row(s) with a missing or non-numeric x or y were left out.', '%d fila(s) con x o y vacía o no numérica se dejaron fuera.', '%d fila(es) amb x o y buida o no numèrica s\'han deixat fora.'],
 ['At least 4 complete pairs of numbers are needed.', 'Hacen falta al menos 4 pares de números completos.', 'Calen almenys 4 parells de números complets.'],
 ['A curved fit needs at least 3 different x values.', 'Un ajuste curvo necesita al menos 3 valores distintos de x.', 'Un ajust corbat necessita almenys 3 valors diferents de x.'],
