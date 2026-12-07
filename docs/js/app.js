@@ -12,15 +12,14 @@ import { EXAMPLES } from './examples.js';
 
 const $ = id => document.getElementById(id);
 const esc = s => String(s ?? '').replace(/[&<>"]/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]));
-let lang = (localStorage.getItem('wh_lang') || (navigator.language || 'en').slice(0, 2)) === 'es' ? 'es' : 'en';
-try { lang = localStorage.getItem('wh_lang') || lang; } catch {}
+let lang = (() => { let l = ''; try { l = localStorage.getItem('wh_lang') || ''; } catch {} if (!l) l = (navigator.language || 'en').slice(0, 2); return l === 'es' || l === 'ca' ? l : 'en'; })();
 const t = k => T[lang][k] ?? k;
-const dec = x => lang === 'es' ? String(x).replace('.', ',') : String(x);
+const dec = x => lang !== 'en' ? String(x).replace('.', ',') : String(x);
 const S = { goal: 'one', style: { ...DEFAULT_STYLE, order: null, names: {}, hidden: [], xlab: null, ylab: null, pngScale: 3 }, chart: 'box', points: true, error: 'sem', checks: [], sheets: [], si: 0, example: false, header: 0, layout: null, info: null, file: null, alpha: 0.05, test: 'auto', ylab: 'Value', last: null, ptest: 'auto', control: null, trans: 'none', dropOut: false };
 let rState = 'loading';
 
 function applyLang() {
-  document.documentElement.lang = lang; rc.setDec(lang === 'es' ? ',' : '.'); document.title = t('title'); $('metadesc').setAttribute('content', t('desc'));
+  document.documentElement.lang = lang; rc.setDec(lang !== 'en' ? ',' : '.'); document.title = t('title'); $('metadesc').setAttribute('content', t('desc'));
   if (S.example) { S.sheets = [{ name: t('example_name'), data: exampleData() }]; S.ylab = t('example_y'); S.header = 0; S.info = analyzeTable(S.sheets[0].data, 0); S.layout = suggestLayout(S.info); }
   document.querySelectorAll('[data-i]').forEach(e => e.textContent = t(e.dataset.i));
   $('lang').textContent = t('lang'); $('paste').placeholder = t('paste_ph'); $('paste').setAttribute('aria-label', t('paste_ph'));
@@ -551,7 +550,7 @@ async function download(kind, base) {
 async function copy(id, btn) { try { await navigator.clipboard.writeText($(id).textContent); const o = btn.textContent; btn.textContent = t('copied'); setTimeout(() => btn.textContent = t('copy'), 1200); } catch {} }
 
 // ---------- wiring ----------
-$('lang').onclick = () => { lang = lang === 'en' ? 'es' : 'en'; try { localStorage.setItem('wh_lang', lang); } catch {} applyLang(); };
+$('lang').onclick = () => { lang = lang === 'en' ? 'es' : lang === 'es' ? 'ca' : 'en'; try { localStorage.setItem('wh_lang', lang); } catch {} applyLang(); };
 $('file').onchange = e => { const f = e.target.files[0]; if (f) loadFile(f); e.target.value = ''; };   // reset so choosing the same file again (after editing it) still fires
 const drop = $('drop');
 ['dragenter', 'dragover'].forEach(ev => drop.addEventListener(ev, e => { e.preventDefault(); drop.classList.add('over'); }));

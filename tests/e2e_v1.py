@@ -143,6 +143,17 @@ try:
             txt = pg.inner_text('#fourchecks') + pg.inner_text('#plot') + pg.inner_text('#bheadline') + pg.inner_text('#tables')
             check(f'gallery: {ex_id} shows {words}', all(w.lower() in txt.lower() for w in words), txt[:200])
         pg.click('#opengal'); pg.keyboard.press('Escape'); check('gallery closes with Escape', pg.is_hidden('#gallery'))
+        # ---- Valencian: whole UI, every example, no Spanish leaking through
+        pg.evaluate("localStorage.setItem('wh_lang','ca')"); pg.reload(); pg.wait_for_selector('#opengal')
+        check('ca: html lang and toggle label', pg.evaluate('document.documentElement.lang') == 'ca' and pg.inner_text('#lang').strip() == 'EN')
+        SPAN = re.compile(r"(?<![-\w])\b(los|las|tus|elige|pero|porque|resultados|columna de grupos|cada grupo|diferencia entre|muestras|según|sobre los)\b", re.I)
+        txt0 = pg.inner_text('body'); check('ca: static page has no Spanish words', not SPAN.search(txt0), SPAN.search(txt0) and SPAN.search(txt0).group(0))
+        for ex_id in ['plant', 'plant_ctrl', 'tooth', 'sleep', 'germ', 'unequal', 'genes']:
+            n0 = pg.evaluate('window.__whiskers.S.runs || 0'); pg.click('#opengal'); pg.click(f'#galgrid [data-ex={ex_id}]')
+            pg.wait_for_function(f'(window.__whiskers.S.runs || 0) > {n0}', timeout=90000); pg.wait_for_timeout(1800)
+            full = pg.inner_text('#analyze') if pg.locator('#analyze').count() else pg.inner_text('body')
+            m = SPAN.search(full); check(f'ca: {ex_id} result has no Spanish words', not m, m and repr(m.group(0)) + ' in ' + repr(full[max(0, m.start() - 50):m.end() + 30]))
+        pg.evaluate("localStorage.setItem('wh_lang','en')"); pg.reload(); pg.wait_for_selector('#opengal')
         # ---- offline: the installed page itself (shell, gallery, methods) loads with the network off
         pg.evaluate("navigator.serviceWorker.ready.then(()=>1)"); pg.wait_for_timeout(1500)
         pg.reload(); pg.wait_for_timeout(1500)
