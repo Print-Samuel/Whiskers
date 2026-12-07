@@ -2,14 +2,17 @@
 
 <img src="brand/logo.svg" width="72" align="left" alt="Whiskers logo"> Statistics for plant research, powered by R in your browser.
 
-Load your Excel or CSV data (or paste cells), say what you want to check, and get the assumption checks, the right test, post-hoc significance letters and interactive figures that show **every data point**. R 4.6 runs inside the page (WebR): your data never leaves your computer. Everything comes with the R code and an R Markdown file that reproduce the analysis. English and Spanish.
+Load your Excel or CSV data (or paste cells), say what you want to check, and get the assumption checks, the right test, post-hoc significance letters and interactive figures that show **every data point**. R 4.6 runs inside the page (WebR): your data never leaves your computer. Everything comes with the R code and an R Markdown file that reproduce the analysis. English, Spanish and Valencian.
 
 ## What it does
-- **Guided input:** Excel (several sheets, title rows), CSV/TSV (any separator, decimal comma, Excel-ES encodings) or pasted cells. Goal cards (compare groups, two factors, each group in its own column), live warnings when a column choice makes no sense (replicate numbers as values, text as values, same column twice…).
+- **Guided input:** Excel (several sheets, title rows), CSV/TSV (any separator, decimal comma, Excel-ES encodings) or pasted cells. Six goal cards (compare groups, two factors, each group in its own column, same subjects under several conditions, count categories, many measurements at once) and live warnings when a column choice makes no sense.
 - **Four checks before any test:** normality (Shapiro–Wilk on residuals), equal variances (Brown–Forsythe), sample size, and the test that follows.
-- **Tests:** Welch t or Mann–Whitney for two groups; one-way ANOVA + Tukey, Welch ANOVA + Games–Howell, or Kruskal–Wallis + Dunn (Holm) for three or more; two-way ANOVA (type III) with letters over the cells.
-- **Plain-language explanation** of your result, with effect sizes (η², rank ε²).
-- **Nine interactive charts** (box, violin, bars, intervals, density, ECDF, Q–Q, p-value heatmap, interaction) with tooltips, an editor (title, labels, colours, palette, sizes, Y range, group order/rename/hide), full screen with zoom, and named downloads (SVG, PNG at 1–4×, CSV, `whiskers.R`, R Markdown).
+- **Tests:** Welch t or Mann–Whitney for two groups; one-way ANOVA + Tukey, Welch ANOVA + Games–Howell, or Kruskal–Wallis + Dunn (Holm) for three or more; two-way ANOVA (type III); **Dunnett** (and Welch/Dunn equivalents) against a control; **paired t / Wilcoxon, repeated-measures ANOVA (Greenhouse–Geisser), Friedman**; **chi-square / Fisher** with Wilson intervals; **batch mode** with Benjamini–Hochberg q-values.
+- **Transformations** (log, sqrt, arcsine-sqrt…) and **outlier flags** (never silent, excluded only if you ask).
+- **Plain-language explanation** of your result, with effect sizes (η², ε², d<sub>z</sub>, Kendall's W, Cramér's V).
+- **Twelve interactive charts**, significance **brackets with stars** as an alternative to letters, an editor, journal size presets (Nature, Cell, PNAS), full screen, and named downloads: SVG, PNG, **vector PDF**, CSV, `whiskers.R`, R Markdown, **HTML/printable report**, **session file** and **shareable link**.
+- **Example gallery** (R datasets PlantGrowth, ToothGrowth, InsectSprays, sleep, plus simulated cases) and a **Methods and references** page.
+- **Installable** (PWA): the page, gallery and methods open offline after the first visit. Running an analysis offline depends on the browser keeping WebR's start-up files and is not guaranteed.
 
 ## Run it
 
@@ -23,15 +26,21 @@ Publish with GitHub Pages: Settings → Pages → branch `main`, folder `/docs`.
 
 ## Tests
 
-- `npm test` — import module, i18n completeness and 31 R tests in WebR (statistics against base R, published examples, statsmodels reference values for type III, FWER simulations).
-- `npm run test:e2e` — 90 browser tests in Chromium (`pip install playwright`): imports, two-way ANOVA, every chart, tooltips, warnings, editor, full screen, download dialog, layout at nine widths, EN/ES.
-- `python3 tests/audit/stats_audit.py` — cross-checks every test, post-hoc and assumption check against scipy / statsmodels / scikit-posthocs on random data (480 comparisons).
-- `python3 tests/audit/ui_audit.py` — every dataset type × test × chart × language: valid SVG, no NaN/undefined, no English left in Spanish, no overflow; saves the generated R code, and `node tests/audit/repro.mjs` runs it in WebR to confirm it reproduces the web results.
+`.github/workflows/ci.yml` runs build, `npm test` and the Chromium suites on every push.
+
+- `npm test` — import module, i18n completeness (EN/ES/CA), **211 reference checks** against SciPy / statsmodels / pingouin fixtures (`tests/fixtures`) and 34 R tests in WebR.
+- `python3 tests/e2e.py` — 90 browser tests in Chromium (`pip install playwright`): imports, two-way ANOVA, every chart, tooltips, warnings, editor, full screen, download dialog, layout at nine widths.
+- `python3 tests/e2e_v1.py` — V1.0 features: Dunnett, paired, categorical, batch, brackets, journal presets, PDF, session files, share links, reports, gallery, Valencian leak scan, offline shell.
+- `python3 tests/audit/stats_audit.py` — cross-checks every test, post-hoc and assumption check against scipy / statsmodels / scikit-posthocs on random data.
+- `python3 tests/audit/ui_audit.py` — every dataset type × test × chart × language; `node tests/audit/repro.mjs` runs the generated R code in WebR to confirm it reproduces the web results.
 - `python3 tests/audit/editor_audit.py` — every editor option on every chart, downloads, tooltips and mobile layout.
 - `python3 tests/cross_browser.py firefox|webkit` — smoke tests in Firefox and WebKit.
 
 ## Known limits
-Safari itself is untested (WebKitGTK only). ggplot2/emmeans are not loaded (base R only). Dunnett vs control and paired designs are not implemented yet.
+Safari on real iPhone/iPad devices is untested (only WebKitGTK). ggplot2/emmeans are not loaded (base R only). No mixed models, regression/dose-response, qPCR or survival analysis yet (see `ROADMAP.md`).
+
+## Citing
+See `CITATION.cff`. Methods and references: `docs/methods.html` (generated by `scripts/methods_gen.py`).
 
 ## Licence
 

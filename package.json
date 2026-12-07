@@ -1,6 +1,6 @@
 {
   "name": "whiskers",
-  "version": "0.0.1",
+  "version": "1.0.0",
   "private": true,
   "description": "Statistics for plant research, powered by R in your browser.",
   "type": "module",

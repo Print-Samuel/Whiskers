@@ -1,0 +1,30 @@
+name: CI
+on:
+  push:
+    branches: [main]
+  pull_request:
+jobs:
+  test:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+      - run: npm ci
+      - name: Build (R sources, service worker)
+        run: npm run build
+      - name: Unit, reference and R tests
+        run: npm test
+      - name: Generated files are up to date
+        run: git diff --exit-code -- docs/r docs/sw.js
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+      - name: Browser tests (Chromium)
+        run: |
+          pip install playwright
+          python -m playwright install --with-deps chromium
+          python tests/e2e.py
+          python tests/e2e_v1.py
