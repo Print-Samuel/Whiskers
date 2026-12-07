@@ -7,7 +7,7 @@ a{color:inherit}
 .nav nav{display:flex;gap:22px;align-items:center}.nav nav a{text-decoration:none;font-size:15px}
 main{max-width:1120px;margin:0 auto;padding:0 5vw}
 .hero{padding:9vh 0 6vh}
-h1{font-size:clamp(44px,6.4vw,100px);line-height:.95;letter-spacing:-.05em;margin:0 0 24px;font-weight:800}
+h1{font-size:clamp(40px,5.4vw,84px);line-height:.95;letter-spacing:-.05em;margin:0 0 24px;font-weight:800}
 h2{font-size:clamp(28px,4vw,44px);letter-spacing:-.035em;margin:0 0 12px}
 h3{letter-spacing:-.02em;margin:28px 0 8px}
 .accent{color:var(--accent)}
